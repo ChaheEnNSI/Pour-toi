@@ -305,11 +305,17 @@ function measure() {
 const active = new Set(), bgs = [...document.querySelectorAll('.bgb')]; let focusK = -2, curTheme = -1, bgOn = 0, bgUrl = '';
 function setBg(url) { if (url === bgUrl) return; bgUrl = url; bgOn = 1 - bgOn; bgs[bgOn].style.backgroundImage = 'url(' + url + ')'; bgs[bgOn].classList.add('show'); bgs[1 - bgOn].classList.remove('show'); }
 function thumbOf(s) { const it = s.title ? s.t.items[0] : s.it; return 't/' + (it.kind === 'serie' ? it.id + '_1' : it.id) + '.jpg'; }
-function loadVid(s) { const v = s.video; if (v.dataset.src) { v.src = v.dataset.src; delete v.dataset.src; v.preload = 'auto'; try { v.load(); } catch (e) {} } }
-// a video whose sound is in the track must show the picture that goes with what is heard: start it where the clock says, nudge it back if it drifts
+function loadVid(s) { const v = s.video; if (v.dataset.src) { v.preload = 'metadata'; v.src = v.dataset.src; delete v.dataset.src; } }
+// A video whose sound is in the track must show the picture that goes with what is heard: put it where the clock says, but only by jumping to a part
+// that is already downloaded, and not more than once every second and a half. (Jumping into a part still on its way made the phone reload the video
+// again and again on a slow connection: the sound played and the picture never came.) Better a picture slightly late than no picture.
 function syncVid(s, force) { const v = s.video, want = Math.max(0, tau - T[s.k]), end = (v.duration || 99) - 0.08;
   if (!s.it.sound) { if (force) { try { v.currentTime = 0; } catch (e) {} } return; }
-  if (force || (!v.seeking && want < end && Math.abs(v.currentTime - want) > 0.3)) { try { v.currentTime = Math.min(want, end); } catch (e) {} } }
+  if (v.readyState < 1 || want >= end || v.seeking) return;   // nothing is known of the file yet: it starts from its first picture as soon as it can
+  const now = performance.now(); if (Math.abs(v.currentTime - want) < (force ? 0.08 : 0.3) || (!force && now - (s.fixAt || 0) < 1500)) return;
+  let have = false; for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= want + 0.05 && v.buffered.end(i) >= Math.min(end, want + 0.6)) have = true;
+  if (!have) return;
+  s.fixAt = now; try { v.currentTime = want; } catch (e) {} }
 function showCard(k) { const s = stations[k]; if (!active.has(k)) { active.add(k); s.el.style.display = 'block'; if (s.imgs) s.imgs.forEach(lazy); if (s.video) loadVid(s); } return s; }
 function hideCard(k) { const s = stations[k]; s.el.style.display = 'none'; active.delete(k); if (s.ph) s.ph.querySelectorAll('img').forEach(im => { im.style.transition = 'none'; im.style.transform = ''; }); }
 function setFocus(k) {
@@ -390,7 +396,10 @@ $('gate').addEventListener('submit', e => {
   e.preventDefault(); const v = $('gateInput').value.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
   if (v === atob('c2hpYmFs')) {
     $('gateInput').blur();
-    startLoad(); musicStart();   // this tap is the only gesture she makes: the one sound file starts here (with silence, under the loading screen)
+    // this tap is the only gesture she makes. A phone only lets a video start by itself, whatever its settings (low power mode...), if it was started once
+    // by a tap: give every video its file, start it and stop it in the same breath. They are hidden and their files have no sound, so nothing is seen or heard.
+    stations.forEach(s => { if (s.video) { loadVid(s); try { const p = s.video.play(); s.video.pause(); if (p) p.catch(() => {}); } catch (e) {} } });
+    startLoad(); musicStart();   // the one sound file starts here (with silence, under the loading screen)
   } else { $('gateMsg').textContent = HINTS[Math.min(fails++, HINTS.length - 1)]; const g = $('gate').querySelector('.row'); g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake'); $('gateInput').select(); }
 });
 
