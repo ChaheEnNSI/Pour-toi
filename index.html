@@ -56,6 +56,18 @@ button{cursor:pointer;border:0;background:none;padding:0}
 <canvas id="sky"></canvas>
 <div class="layer bgwrap" aria-hidden="true"><div class="bgb"></div><div class="bgb"></div></div>
 <div class="prog" id="prog"></div>
+<style>
+#loader{z-index:60;background:#0d0a18;opacity:0;pointer-events:none;transition:opacity .45s ease}
+.loading #loader{opacity:1;pointer-events:auto}
+#loader img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+#loader::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(13,10,24,0) 58%,rgba(13,10,24,.88))}
+.lbox{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);z-index:2;text-align:center}
+.lbox p{font:700 30px/1 var(--hand);margin:0 0 12px;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.lbar{width:min(62vw,250px);height:5px;border-radius:9px;background:rgba(246,239,226,.28);margin:0 auto;overflow:hidden}
+.lbar i{display:block;height:100%;background:var(--gold);transform-origin:0 50%;transform:scaleX(0)}
+@media (min-aspect-ratio:1/1){#loader img{object-fit:contain}}
+</style>
+<div class="layer" id="loader" aria-hidden="true"><img src="p/load.jpg" alt="" decoding="async"><div class="lbox"><p>Chargement…</p><div class="lbar"><i id="lfill"></i></div></div></div>
 <header class="bar">
   <span class="brand">Pour toi Laura <svg viewBox="0 0 24 22" aria-hidden="true"><path fill="#e5484d" d="M12 21S1 14.2 1 6.9C1 3.6 3.6 1 6.8 1c2 0 3.9 1 5.2 2.7C13.3 2 15.2 1 17.2 1 20.4 1 23 3.6 23 6.9 23 14.2 12 21 12 21z"/></svg></span>
   <button class="pill" id="pauseBtn" type="button" aria-label="Mettre en pause"></button>
@@ -225,13 +237,14 @@ const $ = id => document.getElementById(id), root = document.documentElement;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const ease = u => { u = clamp(u); return u * u * (3 - 2 * u); }, easeOut = u => 1 - Math.pow(1 - clamp(u), 3), easeIn = u => Math.pow(clamp(u), 2.4);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// the whole journey runs on the soundtrack's clock: S.T[k] is the moment (in seconds of a/song.mp3) stop k takes over.
-// a/song.mp3 is one file: When I Was Your Man for the arrival, Lonely from its beat drop for the photos (every S.T there is a kick drum),
-// then When I Was Your Man again from "Tes 20 ans". It drops out at the cut, just as her laugh starts, and its last part comes back for the heart.
-const S = {"T":[7.639,10.124,14.119,16.783,16.783,19.447,24.774,28.769,34.096,36.76,39.423,42.087,46.082,46.082,50.078,58.068,62.064,64.727,67.391,71.386,75.382,78.045,83.372,86.036,90.031,95.359,103.349,107.345,111.34,115.335,119.331,124.658,127.322,129.985,133.98,137.976,137.976,140.639,143.303,145.967,148.428,150.89,155.0,163.196,169.373,174.973],"O":[10.124,14.119,16.783,19.447,19.447,24.774,28.769,34.096,36.76,39.423,42.087,46.082,50.078,50.078,58.068,62.064,64.727,67.391,71.386,75.382,78.045,83.372,86.036,90.031,95.359,103.349,107.345,111.34,115.335,119.331,124.658,127.322,129.985,133.98,137.976,140.639,140.639,143.303,145.967,148.428,150.89,155.0,163.196,169.373,174.973,180.573],"q":[0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82,0.82],"slot":[0,0,0,1,2,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0],"inl":["roadtrip","singe","soirees","delires","camping"],"d":[0.812,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82],"ft":{"f24":[78.045,80.709],"f28":[95.359,96.024,96.69,97.356,98.022,98.688,99.354,100.02,100.686,101.352,102.018]},"song":"a/song-c4da32fb.mp3","cutK":44,"end":180.573,"reveal":[0.255,0.673,1.091,1.498,1.904,2.311,2.717,3.135,3.553],"beat":0.8219};
+// The whole site runs on the clock of ONE sound file (S.song): its position in seconds is the time. In that file: S.load silent seconds for the
+// loading screen, When I Was Your Man for the arrival, Lonely from its beat drop for the photos (every S.T there is a kick drum), When I Was Your Man
+// again from "Tes 20 ans", the sound of the three videos that have one, silence, and the song's last part for the heart. S.T[k] = when stop k takes over.
+const S = {"load":3.0,"T":[10.639,13.124,17.119,19.783,19.783,22.447,27.774,31.769,37.096,39.76,42.423,45.087,49.082,49.082,53.078,61.068,65.064,67.727,70.391,74.386,78.382,81.045,86.372,89.036,93.031,98.359,106.349,110.345,114.34,118.335,122.331,127.658,130.322,132.985,136.98,140.976,140.976,143.639,146.303,148.967,151.428,153.89,158.0,166.196,172.373,177.973],"O":[13.124,17.119,19.783,22.447,22.447,27.774,31.769,37.096,39.76,42.423,45.087,49.082,53.078,53.078,61.068,65.064,67.727,70.391,74.386,78.382,81.045,86.372,89.036,93.031,98.359,106.349,110.345,114.34,118.335,122.331,127.658,130.322,132.985,136.98,140.976,143.639,143.639,146.303,148.967,151.428,153.89,158.0,166.196,172.373,177.973,183.573],"q":[0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82,0.82],"slot":[0,0,0,1,2,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0],"inl":["roadtrip","singe","soirees","delires","camping"],"d":[0.812,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82],"ft":{"f24":[81.045,83.709],"f28":[98.359,99.024,99.69,100.356,101.022,101.688,102.354,103.02,103.686,104.352,105.018]},"song":"a/song-2655d9af.mp3","cutK":44,"end":183.573,"reveal":[3.255,3.673,4.091,4.498,4.904,5.311,5.717,6.135,6.553],"beat":0.8219};
 const RET = 4.2, HOLD = 0.4, LEAD = 0.4;   // LEAD: share of a move that happens before its kick, so the old photo is half gone and the new one takes over right on the hit
 let VW = 0, VH = 0, U = 4;
-let introOn = false, introT = 0, tripOn = false, tau = 0, finOn = false, finT = 0, paused = false, userPause = false;
+const LD = S.load || 0;   // seconds of fake loading screen right after the password, in silence
+let loadOn = false, introOn = false, introT = 0, tripOn = false, tau = 0, finOn = false, finT = 0, paused = false, userPause = false;
 
 /* ---------- stations ---------- */
 const stations = [];
@@ -259,10 +272,10 @@ stations.forEach((s, k) => {
       for (let i = 1; i <= it.n; i++) { const im = new Image(); im.dataset.src = 'p/' + it.id + '_' + i + '.jpg'; im.alt = i === 1 ? (it.cap || 'Souvenir') : ''; im.width = it.w; im.height = it.h; if (i === 1) im.className = 'show'; ph.appendChild(im); s.imgs.push(im); }
       const d = document.createElement('div'); d.className = 'dots'; for (let i = 0; i < it.n; i++) d.appendChild(document.createElement('b')); d.firstChild.className = 'on'; fr.appendChild(d); s.dots = d;
     } else {
-      const v = document.createElement('video'); v.muted = true; v.loop = !it.sound; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none'; v.poster = 'v/' + it.id + '.jpg'; v.dataset.src = 'v/' + it.id + '.mp4'; v.width = it.w; v.height = it.h;
+      const v = document.createElement('video'); v.muted = true; v.defaultMuted = true; v.setAttribute('muted', ''); v.loop = !it.sound;   // never any sound from a video: what it should be heard with is in the track
+       v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'none'; v.poster = 'v/' + it.id + '.jpg'; v.dataset.src = 'v/' + it.id + '.mp4'; v.width = it.w; v.height = it.h;
       ph.appendChild(v); s.video = v; s.dwell = Math.max(s.dwell, PLAY[it.id] || 4);
-      if (it.sound) { const b = document.createElement('button'); b.type = 'button'; b.className = 'snd'; b.textContent = 'Activer le son'; b.hidden = true; fr.appendChild(b); s.snd = b;
-        b.addEventListener('click', () => { v.muted = false; v.currentTime = 0; v.play().catch(() => {}); b.hidden = true; }); }
+      if (it.sound) v.addEventListener('playing', () => { if (focusK === s.k && !paused) syncVid(s); });   // it has really started: put its picture on the sound
     }
     el.appendChild(fr);
     if (it.cap) { const c = document.createElement('p'); c.className = 'cap'; c.textContent = it.cap; el.appendChild(c); s.cap = c; }
@@ -292,7 +305,12 @@ function measure() {
 const active = new Set(), bgs = [...document.querySelectorAll('.bgb')]; let focusK = -2, curTheme = -1, bgOn = 0, bgUrl = '';
 function setBg(url) { if (url === bgUrl) return; bgUrl = url; bgOn = 1 - bgOn; bgs[bgOn].style.backgroundImage = 'url(' + url + ')'; bgs[bgOn].classList.add('show'); bgs[1 - bgOn].classList.remove('show'); }
 function thumbOf(s) { const it = s.title ? s.t.items[0] : s.it; return 't/' + (it.kind === 'serie' ? it.id + '_1' : it.id) + '.jpg'; }
-function showCard(k) { const s = stations[k]; if (!active.has(k)) { active.add(k); s.el.style.display = 'block'; if (s.imgs) s.imgs.forEach(lazy); } return s; }
+function loadVid(s) { const v = s.video; if (v.dataset.src) { v.src = v.dataset.src; delete v.dataset.src; v.preload = 'auto'; try { v.load(); } catch (e) {} } }
+// a video whose sound is in the track must show the picture that goes with what is heard: start it where the clock says, nudge it back if it drifts
+function syncVid(s, force) { const v = s.video, want = Math.max(0, tau - T[s.k]), end = (v.duration || 99) - 0.08;
+  if (!s.it.sound) { if (force) { try { v.currentTime = 0; } catch (e) {} } return; }
+  if (force || (!v.seeking && want < end && Math.abs(v.currentTime - want) > 0.3)) { try { v.currentTime = Math.min(want, end); } catch (e) {} } }
+function showCard(k) { const s = stations[k]; if (!active.has(k)) { active.add(k); s.el.style.display = 'block'; if (s.imgs) s.imgs.forEach(lazy); if (s.video) loadVid(s); } return s; }
 function hideCard(k) { const s = stations[k]; s.el.style.display = 'none'; active.delete(k); if (s.ph) s.ph.querySelectorAll('img').forEach(im => { im.style.transition = 'none'; im.style.transform = ''; }); }
 function setFocus(k) {
   if (k === focusK) return;
@@ -301,10 +319,7 @@ function setFocus(k) {
   const g = groupOf(k); setBg(thumbOf(stations[g[0]]));
   for (const j of g) { const s = stations[j]; s.el.classList.add('on');
     if (s.ph && !s.video) s.ph.querySelectorAll('img').forEach(im => { im.style.transition = 'transform ' + (s.dur + 0.4) + 's linear'; im.style.transform = 'scale(1.07)'; });
-    if (s.video) { const v = s.video; if (v.dataset.src) { v.src = v.dataset.src; delete v.dataset.src; }
-      try { v.currentTime = 0; } catch (e) {}
-      if (s.it.sound) { s.snd.hidden = true; v.muted = false;   // if the browser refuses sound, play silently and offer a button; a play cut short because she moved on is not a refusal
-        v.play().catch(e => { if ((e && e.name === 'AbortError') || !groupOf(focusK).includes(j)) return; v.muted = true; s.snd.hidden = false; v.play().catch(() => {}); }); } else v.play().catch(() => {}); }
+    if (s.video) { const v = s.video; loadVid(s); v.muted = true; syncVid(s, true); if (!paused) v.play().catch(() => {}); }
     if (s.imgs && s.imgs.length > 1) flip(s, 0); }
   const s = stations[k]; if (s.ti !== curTheme) { curTheme = s.ti; root.style.setProperty('--h', THEMES[s.ti].hue); }
 }
@@ -326,7 +341,7 @@ function place(s, p, veil) {   // veil: stay out of sight while waiting (used be
   s.el.style.opacity = op.toFixed(3); s.el.style.zIndex = String(2000 + Math.round(z)); s.el.style.pointerEvents = p === 0 ? 'auto' : 'none';   // explicit order too: a print further back never paints over a nearer one
   if (s.cap) s.cap.style.opacity = (p < 0 ? clamp((p + 0.3) / 0.3) : p < HOLD ? 1 : clamp(1 - (p - HOLD) / 0.2)).toFixed(2);
 }
-let chapOn = null;
+let chapOn = null, syncN = 0;
 function renderTrip() {
   const t = tau, k = kAt(t), n = stations.length, lo = Math.max(0, k - 3), hi = Math.min(n - 1, k + 2), tw = k + 1 < n ? T[k + 1] : Infinity;   // tw: when the waiting print(s) take over
   const vis = j => j <= k ? t < OUT[j] + QD[j] : T[j] <= tw + 1e-3;   // still leaving, on screen, or waiting in the distance
@@ -336,6 +351,7 @@ function renderTrip() {
   if (k >= 0) { for (const j of groupOf(k)) { const s = stations[j]; if (s.ft) { let i = 0; while (i < s.ft.length - 1 && s.ft[i + 1] <= t) i++; if (i !== s.cur) flip(s, i); } } } else setBg(thumbOf(stations[0]));
   const nx = stations[hi + 1]; if (nx && nx.imgs) lazy(nx.imgs[0]);
   setFocus(k);
+  if (k >= 0 && stations[k].video && stations[k].it.sound && !paused && Math.abs(t - syncN) > 0.45) { syncN = t; syncVid(stations[k]); }
   const g0 = k >= 0 ? stations[groupOf(k)[0]] : null, ch = g0 && g0.chap && t < Math.min(OUT[k] - 0.25, T[k] + 3.8) ? g0.chap : null;   // chapter title above its first photo
   if (ch !== chapOn) { chapOn = ch; const el = $('chap'); if (ch) { el.firstChild.textContent = ch.title; el.lastChild.textContent = ch.sub || ''; } el.classList.toggle('show', !!ch); }
   $('prog').style.transform = 'scaleX(' + clamp(t / tripEnd).toFixed(4) + ')';
@@ -352,13 +368,15 @@ CLOUD.forEach(([id, x, y, z, r, w], i) => {
 });
 function layoutCloud() { const vh = VH / 100; [...$('cloudIn').children].forEach(d => { const [x, y, z, r, w] = d.g; d.style.width = (w * U) + 'px'; d.style.transform = 'translate(-50%,-50%) translate3d(' + (x * U) + 'px,' + (y * vh) + 'px,' + z + 'px) rotate(' + r + 'deg)'; }); }
 const REVEAL = [4, 7, 0, 3, 5, 1, 8, 2, 6];   // far prints first, the closest last; one on each half beat of the piano intro
-function startIntro() { root.classList.remove('gate'); introOn = true; tau = 0; $('halo').classList.add('go'); }
+function startLoad() { root.classList.remove('gate'); root.classList.add('loading'); loadOn = true; tau = 0; lastSong = -1; }
+function loadStep() { $('lfill').style.transform = 'scaleX(' + clamp(tau / Math.max(0.1, LD)).toFixed(3) + ')'; if (tau >= LD) { loadOn = false; root.classList.remove('loading'); startIntro(); } }
+function startIntro() { root.classList.remove('gate'); introOn = true; $('halo').classList.add('go'); }
 function endIntro() { introOn = false; $('hero').style.opacity = '0'; $('hero').style.pointerEvents = 'none'; }
 function introStep() {
-  const t = tau, push = clamp((t - (T[0] - 3.3)) / 3.0), e = easeIn(push);
+  const t = tau, ti = t - LD, push = clamp((t - (T[0] - 3.3)) / 3.0), e = easeIn(push);
   REVEAL.forEach((ci, n) => { if (t >= S.reveal[n]) $('cloudIn').children[ci].classList.add('clear'); });
-  $('sub').classList.toggle('show', t > 1.2 && t < T[0] - 3.4);
-  $('cloudIn').style.transform = 'translateZ(' + (t * 14 + e * 1250).toFixed(1) + 'px) rotateY(' + (Math.sin(t * 0.5) * 5 * (1 - push)).toFixed(2) + 'deg) rotateX(' + (Math.cos(t * 0.4) * 2.5 * (1 - push)).toFixed(2) + 'deg)';
+  $('sub').classList.toggle('show', ti > 1.2 && t < T[0] - 3.4);
+  $('cloudIn').style.transform = 'translateZ(' + (ti * 14 + e * 1250).toFixed(1) + 'px) rotateY(' + (Math.sin(ti * 0.5) * 5 * (1 - push)).toFixed(2) + 'deg) rotateX(' + (Math.cos(ti * 0.4) * 2.5 * (1 - push)).toFixed(2) + 'deg)';
   $('title').style.opacity = clamp(1 - push * 2.2).toFixed(3); $('title').style.transform = 'scale(' + (1 + e * 0.5).toFixed(3) + ')';
   if (push > 0.45 && !tripOn && !finOn) { tripOn = true; root.classList.add('trip'); }
   if (push >= 1) endIntro();
@@ -372,11 +390,7 @@ $('gate').addEventListener('submit', e => {
   e.preventDefault(); const v = $('gateInput').value.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
   if (v === atob('c2hpYmFs')) {
     $('gateInput').blur();
-    // this tap is the only gesture she makes: use it to let the videos with sound start on their own later
-    // play() then pause() in the same breath: the browser records that she allowed it, but not one sample is heard
-    // (waiting for the video to really start before pausing let a moment of its sound through at the arrival)
-    stations.forEach(s => { if (s.video && s.it.sound) { const vd = s.video; vd.src = vd.dataset.src; delete vd.dataset.src; vd.muted = false; try { const p = vd.play(); vd.pause(); if (p) p.catch(() => {}); } catch (e) {} } });
-    startIntro(); musicStart();
+    startLoad(); musicStart();   // this tap is the only gesture she makes: the one sound file starts here (with silence, under the loading screen)
   } else { $('gateMsg').textContent = HINTS[Math.min(fails++, HINTS.length - 1)]; const g = $('gate').querySelector('.row'); g.classList.remove('shake'); void g.offsetWidth; g.classList.add('shake'); $('gateInput').select(); }
 });
 
@@ -418,7 +432,7 @@ function renderFin() {
   if ($('aramBtn').hidden && t > 14.2 + ARAM_AFTER) $('aramBtn').hidden = false;
   $('prog').style.transform = 'scaleX(1)';
 }
-function startFin() { tripOn = false; clearTrip(); root.classList.remove('trip'); root.classList.add('fin'); finOn = true; finT = 0; root.style.setProperty('--h', 348); curTheme = -9; renderFin(); }
+function startFin() { tripOn = false; clearTrip(); root.classList.remove('trip'); root.classList.add('fin'); finOn = true; finT = Math.max(0, tau - tripEnd); root.style.setProperty('--h', 348); curTheme = -9; renderFin(); }
 function stopFin() { finOn = false; root.classList.remove('fin', 'line', 'end'); heartPose.on = 0; $('aramBtn').hidden = true; }
 
 /* ---------- menu, big photo, controls ---------- */
@@ -432,8 +446,8 @@ THEMES.forEach((t, ti) => {
 });
 const ICON = { pause: '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="1" width="3.6" height="12" rx="1"/><rect x="8.4" y="1" width="3.6" height="12" rx="1"/></svg>', play: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.2v11.6a.6.6 0 0 0 .9.5l9-5.8a.6.6 0 0 0 0-1L3.900.700A.600.600 0 0 0 3 1.200z"/></svg>' };
 function syncPause() { paused = userPause || $('sheet').classList.contains('open') || $('box').classList.contains('open'); $('pauseBtn').innerHTML = userPause ? ICON.play : ICON.pause; $('pauseBtn').setAttribute('aria-label', userPause ? 'Reprendre' : 'Mettre en pause');
-  const s = stations[focusK]; if (s && s.video) { if (paused) s.video.pause(); else s.video.play().catch(() => {}); }
-  if (mus.on) { const el = mus.phase === 'final' ? song2 : song; if (paused) { song.pause(); song2.pause(); } else if (mus.phase !== 'cut') el.play().catch(() => {}); } }
+  if (focusK >= 0) for (const j of groupOf(focusK)) { const s = stations[j]; if (s.video) { if (paused) s.video.pause(); else s.video.play().catch(() => {}); } }
+  if (mus.on && mus.ready) { if (paused || aramOpen || document.hidden) song.pause(); else if (!song.ended) song.play().catch(() => {}); } }
 $('pauseBtn').addEventListener('click', () => { userPause = !userPause; syncPause(); });
 $('menuBtn').addEventListener('click', () => { $('sheet').classList.add('open'); syncPause(); });
 function closeSheet() { $('sheet').classList.remove('open'); syncPause(); }
@@ -442,9 +456,9 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSh
 function openBox(src, cap) { $('boxImg').src = src; $('boxImg').alt = cap || 'Souvenir'; $('boxCap').textContent = cap || ''; $('box').classList.add('open'); syncPause(); }
 $('box').addEventListener('click', () => { $('box').classList.remove('open'); syncPause(); });
 let aramOpen = false;
-$('aramBtn').addEventListener('click', () => { aramOpen = true; $('aramBox').classList.add('open'); const v = $('aramVid');
+$('aramBtn').addEventListener('click', () => { aramOpen = true; song.pause(); $('aramBox').classList.add('open'); const v = $('aramVid');   // the track stops while Aram speaks
   if (ARAM_SRC) { if (!v.src) v.src = ARAM_SRC; v.hidden = false; $('aramWait').hidden = true; try { v.currentTime = 0; } catch (e) {} v.play().catch(() => {}); } else { v.hidden = true; $('aramWait').hidden = false; } });
-function aramClose() { aramOpen = false; $('aramVid').pause(); $('aramBox').classList.remove('open'); if (mus.on && mus.phase === 'final' && !paused) song2.play().catch(() => {}); }
+function aramClose() { aramOpen = false; $('aramVid').pause(); $('aramBox').classList.remove('open'); syncPause(); }
 $('aramClose').addEventListener('click', aramClose); $('aramVid').addEventListener('ended', () => setTimeout(aramClose, 900));
 $('again').addEventListener('click', () => { userPause = false; syncPause(); seek(0); });
 // optional: she can still go faster or back with a swipe, the wheel or the arrow keys
@@ -482,56 +496,49 @@ function drawSky(t) {
       sx.globalAlpha = heartPose.on * (0.35 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(t / 700 + r.ph), 2)); sx.drawImage(spr, x * dpr - s / 2, y * dpr - s / 2, s, s); } }
 }
 
-/* ---------- the song ---------- */
-// two files: the journey's soundtrack up to the cut, and the song's last part for the heart (so the comeback never depends on seeking)
-const song = new Audio(), song2 = new Audio(); song.preload = song2.preload = 'auto';
-const mus = { on: false, phase: 'main', vol: 0, ctx: null, gain: null };
-const SONG = S.song || 'a/song.mp3';   // its name changes whenever the sound does, so an old copy is never played against a new schedule
-[[song, SONG], [song2, 'a/final.mp3']].forEach(([el, url]) => fetch(url).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { if (!mus.on) el.src = URL.createObjectURL(b); }).catch(() => {}));
+/* ---------- the sound: one single track ---------- */
+// Everything that is heard is in ONE file: the silent seconds of the loading screen, both songs, the sound of the three videos that have one, and the
+// song's last part for the heart. One player, one clock: two sounds can never end up on top of each other by accident, nothing has to be unlocked
+// or mixed by the phone (no Web Audio: on an iPhone it is silenced by the mute switch while videos are not), and what plays is exactly the file that
+// was checked. All levels and fades are in the file; the page only starts, pauses and moves it.
+const song = new Audio(); song.preload = 'auto';
+const mus = { on: false, ready: false, failed: false, wait: 0 };
+const SONG = S.song, HUSH = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';   // HUSH: a twentieth of a second of silence
+// The track is downloaded whole into memory while she types the password: it then plays and jumps with no network at all.
+fetch(SONG).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { const u = URL.createObjectURL(b); if (!mus.on) { song.src = u; mus.ready = true; } else if (!mus.ready) useTrack(u); })
+  .catch(() => { mus.failed = true; if (mus.on && !mus.ready) useTrack(SONG); });
+function useTrack(url) { mus.ready = true; song.src = url; try { song.currentTime = 0; } catch (e) {} lastSong = -1; if (!paused && !aramOpen && !document.hidden) song.play().catch(() => {}); }
 function musicStart() {   // called from the password tap, the only gesture she makes
-  if (!song.src) song.src = SONG; if (!song2.src) song2.src = 'a/final.mp3';
-  try { const AC = window.AudioContext || window.webkitAudioContext; mus.ctx = new AC(); mus.gain = mus.ctx.createGain(); mus.gain.gain.value = 0; mus.gain.connect(mus.ctx.destination);
-    [song, song2].forEach(el => mus.ctx.createMediaElementSource(el).connect(mus.gain)); mus.ctx.resume(); }
-  catch (e) { mus.ctx = null; mus.gain = null; try { song.volume = 0; song2.volume = 0; } catch (e2) {} }
-  mus.on = true; mus.phase = 'main'; mus.vol = 0; song.play().catch(() => {});
-  const p2 = song2.play(); if (p2) p2.then(() => { if (mus.phase !== 'final') { song2.pause(); song2.currentTime = 0; } }).catch(() => {});
+  mus.on = true;
+  if (mus.ready) { try { song.currentTime = 0; } catch (e) {} song.play().catch(() => {}); }
+  else if (mus.failed) useTrack(SONG);
+  else { song.src = HUSH; song.play().catch(() => {}); }   // still downloading: her tap unlocks the player now on a blink of silence, the loading screen waits, and the real track takes its place the moment it is here
 }
-function musicSeek() {   // after a jump, put the song where this moment of the journey belongs (the journey's clock is the song's)
-  if (!mus.on) return; if (kAt(tau) >= cutK) { mus.phase = 'cut'; song.pause(); song2.pause(); return; } mus.phase = 'main'; song2.pause();
-  const t = Math.max(0, tau); try { if (song.seekable.length && song.seekable.end(song.seekable.length - 1) > t) song.currentTime = t; } catch (e) {}
-  if (!paused) song.play().catch(() => {});
+function musicSeek() {   // after a jump, put the track where this moment belongs (the site's clock is the track's position)
+  if (!mus.on || !mus.ready) return; try { song.currentTime = Math.max(0, tau); } catch (e) {}
+  if (!paused && !aramOpen) song.play().catch(() => {});
 }
-function musicTick(dt) {
-  if (!mus.on) return; let want = 0.8, rate = 1.4;
-  if (aramOpen) { mus.vol = Math.max(0, mus.vol - 1.8 * dt); if (mus.gain) mus.gain.gain.value = mus.vol; if (mus.vol <= 0) song2.pause(); return; }   // the song steps aside for Aram
-  if (finOn) {
-    if (finT < RET) { want = 0; rate = 0.5; if (mus.phase === 'main' && mus.vol < 0.01) { mus.phase = 'cut'; song.pause(); } }
-    else { if (mus.phase !== 'final') { mus.phase = 'final'; song.pause(); try { song2.currentTime = 0; } catch (e) {} if (!paused) song2.play().catch(() => {}); } want = 0.85; rate = 0.9; } }
-  else if (tripOn || introOn) { const k = kAt(tau), s = stations[k];
-    if (k >= cutK) { want = 0; rate = 0.5; if (mus.phase === 'main' && mus.vol < 0.01) { mus.phase = 'cut'; song.pause(); } }
-    else if (introOn && tau < 2.5) rate = 0.45; }
-  const d = want - mus.vol, step = rate * dt; mus.vol += Math.abs(d) <= step ? d : Math.sign(d) * step;
-  if (mus.gain) mus.gain.gain.value = mus.vol; else { try { song.volume = song2.volume = clamp(mus.vol); } catch (e) {} }
-}
-// the clock: while the song plays, time IS the song's position, so every arrival stays on its beat; otherwise time just runs
+// the clock: while the track plays, time IS its position, so every change stays on its kick; if it cannot play, time simply runs
 function clock(now, dt) {
-  if (paused) return;
-  if (mus.on && mus.phase === 'main' && !song.paused) {
+  if (paused || aramOpen) return;   // paused, or Aram is speaking: time stands still
+  if (mus.on && !mus.ready) { mus.wait += dt; if (mus.wait > 15) useTrack(SONG); return; }   // the track is not here yet: time stands still under the loading screen (after 15 s, try to stream it instead)
+  if (mus.on && !song.paused && !song.ended) {
     const c = song.currentTime;
     if (c !== lastSong) { lastSong = c; songAt = now; stall = 0; tau = c; }
     else { stall += dt; tau = stall < 1.5 ? Math.min(c + (now - songAt) / 1000, c + 0.25) : tau + dt; }
   } else tau += dt;
 }
+document.addEventListener('visibilitychange', syncPause);   // she leaves the page: the sound stops with the pictures, and comes back with them
 
 /* ---------- clock ---------- */
 let lastNow = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.06, (now - lastNow) / 1000 || 0); lastNow = now; if (document.hidden) return;
-  if (introOn || tripOn) clock(now, dt);
+  if (loadOn || introOn || tripOn || finOn) clock(now, dt);
+  if (loadOn) loadStep();
   if (introOn) introStep();
   if (tripOn) { if (tau >= tripEnd) startFin(); else renderTrip(); }
-  if (finOn) { if (!paused) finT += dt; renderFin(); }
-  if (!paused) musicTick(dt);
+  if (finOn) { finT = Math.max(0, tau - tripEnd); renderFin(); }   // the ending is on the track's clock as well: the heart forms with the song, whatever the phone's speed
   drawSky(now);
 }
 addEventListener('resize', () => { clearTimeout(measure.t); measure.t = setTimeout(measure, 150); });
