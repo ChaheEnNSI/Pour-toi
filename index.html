@@ -19,6 +19,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 [hidden]{display:none!important}
 #app{position:fixed;inset:0;overflow:hidden;touch-action:none}
+html:not(.gate) #app{overflow:clip}   /* once inside, the page cannot be scrolled at all, not even by the browser itself (seen once in a test: the whole picture shifted) */
 .layer{position:absolute;inset:0}
 </style>
 </head>
@@ -36,7 +37,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .trip #sky{opacity:0}
 .bgwrap{overflow:hidden;opacity:0;transition:opacity 1.1s;background:#07060d}
 .trip .bgwrap{opacity:1}
-.bgb{position:absolute;inset:-14%;background:center/cover no-repeat;filter:blur(24px) brightness(.5) saturate(1.25);opacity:0;transition:opacity .7s ease;will-change:opacity}
+.bgb{position:absolute;inset:-14%;background:center/cover no-repeat;filter:blur(24px) brightness(.5) saturate(1.25);opacity:0;transition:opacity .7s ease;will-change:opacity,transform}
 .bgb.show{opacity:1}
 .bgwrap::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 85% at 50% 45%,transparent 45%,rgba(0,0,0,.5))}
 .grain{pointer-events:none;opacity:.05;z-index:40;
@@ -54,6 +55,20 @@ button{cursor:pointer;border:0;background:none;padding:0}
 </style>
 <div class="layer bg"></div>
 <canvas id="sky"></canvas>
+<style>
+#fw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;display:none}
+#flash,#rays,#fling{display:none}
+.trip #fw{z-index:7}
+#flash{z-index:5;pointer-events:none;opacity:0;background:radial-gradient(circle at var(--fx,50%) var(--fy,46%),#fffdf6 0%,#ffeec8 30%,#ffcf86 66%,#f6ab66 100%);will-change:opacity}
+#fling{z-index:8;pointer-events:none;overflow:hidden}
+.fp{position:absolute;left:0;top:0;width:min(30vw,150px);background:var(--paper);padding:4px;border-radius:2px;box-shadow:0 14px 34px rgba(0,0,0,.5);opacity:0;will-change:transform,opacity}
+.fp img{display:block;width:100%;height:auto}
+#rays{z-index:5;pointer-events:none;opacity:0;inset:-45%;will-change:transform,opacity;
+background:repeating-conic-gradient(from 0deg,rgba(255,238,200,0) 0deg,rgba(255,238,200,.7) 3.5deg,rgba(255,238,200,0) 8deg,rgba(255,238,200,0) 17deg),repeating-conic-gradient(from 7deg,rgba(255,214,150,0) 0deg,rgba(255,214,150,.5) 6deg,rgba(255,214,150,0) 13deg,rgba(255,214,150,0) 29deg);
+-webkit-mask-image:radial-gradient(circle,#000 0,rgba(0,0,0,.75) 20%,transparent 60%);mask-image:radial-gradient(circle,#000 0,rgba(0,0,0,.75) 20%,transparent 60%)}
+.snap #stage,.snap .bgwrap,.snap #sky,.snap .bgb,.snap #hero{transition:none!important}
+</style>
+<canvas id="fw"></canvas>
 <div class="layer bgwrap" aria-hidden="true"><div class="bgb"></div><div class="bgb"></div></div>
 <div class="prog" id="prog"></div>
 <style>
@@ -68,6 +83,9 @@ button{cursor:pointer;border:0;background:none;padding:0}
 @media (min-aspect-ratio:1/1){#loader img{object-fit:contain}}
 </style>
 <div class="layer" id="loader" aria-hidden="true"><img src="p/load.jpg" alt="" decoding="async"><div class="lbox"><p>Chargement…</p><div class="lbar"><i id="lfill"></i></div></div></div>
+<div class="layer" id="fling" aria-hidden="true"></div>
+<div class="layer" id="flash" aria-hidden="true"></div>
+<div class="layer" id="rays" aria-hidden="true"></div>
 <header class="bar">
   <span class="brand">Pour toi Laura <svg viewBox="0 0 24 22" aria-hidden="true"><path fill="#e5484d" d="M12 21S1 14.2 1 6.9C1 3.6 3.6 1 6.8 1c2 0 3.9 1 5.2 2.7C13.3 2 15.2 1 17.2 1 20.4 1 23 3.6 23 6.9 23 14.2 12 21 12 21z"/></svg></span>
   <button class="pill" id="pauseBtn" type="button" aria-label="Mettre en pause"></button>
@@ -135,6 +153,8 @@ html:not(.gate) .gatebox{opacity:0!important;transform:translateY(30px) scale(.9
 #stage{perspective:1000px;perspective-origin:50% 46%;opacity:0;pointer-events:none;transition:opacity .6s;z-index:6}
 .trip #stage{opacity:1;pointer-events:auto}
 .world{position:absolute;inset:0;transform-style:preserve-3d}
+.tf{position:absolute;left:50%;top:48%;display:none;margin:0;background:var(--paper);padding:4px 4px 13px;border-radius:2px;box-shadow:0 12px 30px rgba(0,0,0,.5);will-change:transform,opacity;pointer-events:none;z-index:1000}
+.tf img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover}
 .card{position:absolute;left:50%;top:48%;will-change:transform,opacity;display:none;margin:0}
 .frame{position:relative;margin:0 auto;background:var(--paper);padding:8px;border-radius:3px;box-shadow:0 22px 60px rgba(0,0,0,.6)}
 .card.on .frame{animation:drift 6s ease-in-out infinite alternate}
@@ -240,7 +260,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The whole site runs on the clock of ONE sound file (S.song): its position in seconds is the time. In that file: S.load silent seconds for the
 // loading screen, When I Was Your Man for the arrival, Lonely from its beat drop for the photos (every S.T there is a kick drum), When I Was Your Man
 // again from "Tes 20 ans", the sound of the three videos that have one, silence, and the song's last part for the heart. S.T[k] = when stop k takes over.
-const S = {"load":3.0,"T":[10.639,13.124,17.119,19.783,19.783,22.447,27.774,31.769,37.096,39.76,42.423,45.087,49.082,49.082,53.078,61.068,65.064,67.727,70.391,74.386,78.382,81.045,86.372,89.036,93.031,98.359,106.349,110.345,114.34,118.335,122.331,127.658,130.322,132.985,136.98,140.976,140.976,143.639,146.303,148.967,151.428,153.89,158.0,166.196,172.373,177.973],"O":[13.124,17.119,19.783,22.447,22.447,27.774,31.769,37.096,39.76,42.423,45.087,49.082,53.078,53.078,61.068,65.064,67.727,70.391,74.386,78.382,81.045,86.372,89.036,93.031,98.359,106.349,110.345,114.34,118.335,122.331,127.658,130.322,132.985,136.98,140.976,143.639,143.639,146.303,148.967,151.428,153.89,158.0,166.196,172.373,177.973,183.573],"q":[0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82,0.82],"slot":[0,0,0,1,2,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0],"inl":["roadtrip","singe","soirees","delires","camping"],"d":[0.812,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82],"ft":{"f24":[81.045,83.709],"f28":[98.359,99.024,99.69,100.356,101.022,101.688,102.354,103.02,103.686,104.352,105.018]},"song":"a/song-2655d9af.mp3","cutK":44,"end":183.573,"reveal":[3.255,3.673,4.091,4.498,4.904,5.311,5.717,6.135,6.553],"beat":0.8219};
+const S = {"load":3.0,"b":[3.255,4.091,4.904,5.717,6.553,7.365,8.178,9.014,9.827,10.639,11.475,12.311,13.124],"T":[13.124,17.119,19.783,19.783,22.447,27.774,31.769,37.096,39.76,42.423,45.087,49.082,49.082,53.078,61.068,65.064,67.727,70.391,74.386,78.382,81.045,86.372,89.036,93.031,98.359,106.349,110.345,114.34,118.335,122.331,127.658,130.322,132.985,136.98,140.976,140.976,143.639,146.303,148.967,151.428,153.89,158.0,166.196,172.373,177.973],"O":[17.119,19.783,22.447,22.447,27.774,31.769,37.096,39.76,42.423,45.087,49.082,53.078,53.078,61.068,65.064,67.727,70.391,74.386,78.382,81.045,86.372,89.036,93.031,98.359,106.349,110.345,114.34,118.335,122.331,127.658,130.322,132.985,136.98,140.976,143.639,143.639,146.303,148.967,151.428,153.89,158.0,166.196,172.373,177.973,183.573],"q":[0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82,0.82],"slot":[0,0,1,2,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0],"inl":["colo","roadtrip","singe","soirees","delires","camping"],"d":[0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.84,0.836,0.813,0.813,0.813,0.813,0.82],"ft":{"f24":[81.045,83.709],"f28":[98.359,99.024,99.69,100.356,101.022,101.688,102.354,103.02,103.686,104.352,105.018]},"song":"a/song-2655d9af.mp3","cutK":43,"end":183.573,"reveal":[3.255,3.673,4.091,4.498,4.904,5.311,5.717,6.135,6.553],"beat":0.8219};
 const RET = 4.2, HOLD = 0.4, LEAD = 0.4;   // LEAD: share of a move that happens before its kick, so the old photo is half gone and the new one takes over right on the hit
 let VW = 0, VH = 0, U = 4;
 const LD = S.load || 0;   // seconds of fake loading screen right after the password, in silence
@@ -298,7 +318,7 @@ function measure() {
     if (tall) { s.ox = sg * 23.5 * U; s.oy = sg * 0.03 * VH; s.sc = 0.68; } else { s.ox = sg * 9 * U; s.oy = sg * 0.17 * VH; s.sc = 0.72; } });
   stations.forEach(s => { if (s.title) return; const a = s.it.w / s.it.h, maxW = a > 1.05 ? Math.min(U * 86, 460) : Math.min(U * 76, 400);
     s.el.style.width = Math.round(Math.min(U * 88, 470)) + 'px'; s.frame.style.width = Math.round(Math.min(a > 1.05 ? Math.min(U * 88, 470) : Math.min(U * 82, 430), VH * 0.6 * a)) + 'px'; });
-  layoutCloud(); layoutHeart(); skySize(); if (tripOn) renderTrip(); if (finOn) renderFin();
+  layoutTable(); layoutCloud(); layoutHeart(); skySize(); FW.resize(); if (tripOn) renderTrip(); if (finOn) renderFin();
 }
 
 /* ---------- the journey: every change of print on a kick drum, each on its own blurred image ---------- */
@@ -312,10 +332,11 @@ function loadVid(s) { const v = s.video; if (v.dataset.src) { v.preload = 'metad
 function syncVid(s, force) { const v = s.video, want = Math.max(0, tau - T[s.k]), end = (v.duration || 99) - 0.08;
   if (!s.it.sound) { if (force) { try { v.currentTime = 0; } catch (e) {} } return; }
   if (v.readyState < 1 || want >= end || v.seeking) return;   // nothing is known of the file yet: it starts from its first picture as soon as it can
-  const now = performance.now(); if (Math.abs(v.currentTime - want) < (force ? 0.08 : 0.3) || (!force && now - (s.fixAt || 0) < 1500)) return;
-  let have = false; for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= want + 0.05 && v.buffered.end(i) >= Math.min(end, want + 0.6)) have = true;
-  if (!have) return;
-  s.fixAt = now; try { v.currentTime = want; } catch (e) {} }
+  const now = performance.now(); if (Math.abs(v.currentTime - want) < (force ? 0.08 : 0.3) || (!force && now - (s.fixAt || 0) < (Math.abs(v.currentTime - want) > 1 ? 600 : 1500))) return;   // far off (a jump that did not take): try again sooner
+  let have = false; for (let i = 0; i < v.buffered.length; i++) { if (v.buffered.start(i) <= want + 0.05 && v.buffered.end(i) >= Math.min(end, want + 0.6)) have = true; if (v.buffered.start(i) <= 0.05 && v.buffered.end(i) >= end) s.whole = true; }
+  if (!have && !s.whole && !(want < v.currentTime - 0.3)) return;   // once the whole video has been downloaded, or to go back to a part already played, any jump is safe (Safari forgets what it holds of a video once it has reached its end)
+  s.fixAt = now; try { v.currentTime = want; } catch (e) {}
+  if (focusK === s.k && !paused && v.paused) v.play().catch(() => {}); }   // a video that had reached its end stays stopped after a jump back: start it again
 function showCard(k) { const s = stations[k]; if (!active.has(k)) { active.add(k); s.el.style.display = 'block'; if (s.imgs) s.imgs.forEach(lazy); if (s.video) loadVid(s); } return s; }
 function hideCard(k) { const s = stations[k]; s.el.style.display = 'none'; active.delete(k); if (s.ph) s.ph.querySelectorAll('img').forEach(im => { im.style.transition = 'none'; im.style.transform = ''; }); }
 function setFocus(k) {
@@ -329,41 +350,80 @@ function setFocus(k) {
     if (s.imgs && s.imgs.length > 1) flip(s, 0); }
   const s = stations[k]; if (s.ti !== curTheme) { curTheme = s.ti; root.style.setProperty('--h', THEMES[s.ti].hue); }
 }
-// Where card j is at time t, as a depth position p: below 0 it is still coming from the back, 0 = in front of her, above HOLD it is leaving past the camera.
-// A move lasts S.d and straddles its kick (see LEAD); while a photo is shown, the next one already waits in the distance.
-function pOf(j, t) {
-  const din = S.d[j], tin = T[j] + din * (1 - LEAD), dout = QD[j], out = j === T.length - 1 ? tripEnd : OUT[j] + dout * (1 - LEAD);
-  if (t < tin - din) { const w0 = PREV[j]; return -1.45 + 0.45 * clamp((t - w0) / Math.max(0.05, tin - din - w0)); }
-  if (t < tin) return -1 + ease((t - tin + din) / din);
-  if (t < out - dout) return 0;
-  return HOLD + ease((t - out + dout) / dout) * (1 - HOLD);
+/* ---------- the journey as one shot: all the prints lie on a big table, one camera flies over it ---------- */
+// Every stop is a view of the table in which its print(s) sit exactly where a print always sat on screen, so reading is the same as before. Between two
+// stops the camera rises, glides on a slight curve while turning a little, and comes down onto the next print, landing right on its kick. Rising, it
+// shows the prints around and the small prints lying deeper on the table, which move slower (parallax). Everything depends on the track's clock only,
+// so a jump, a pause or a slow phone always shows the right place.
+const STOPS = [], FILL = [], EXIT = 1.7;   // EXIT: after the last print the camera flies up and away for that long, then the heart
+(() => {
+  for (let k = 0; k < stations.length; k++) { if (groupOf(k)[0] !== k) continue; STOPS.push({ k, m: k + 1 < stations.length && groupOf(k + 1)[0] === k ? [k, k + 1] : [k], t: T[k] }); }
+  STOPS.forEach((st, i) => { const s = stations[st.k]; st.big = !!(s.chap || s.title); st.M = i === 0 ? 0 : Math.max(0.7, Math.min(st.big ? 1.45 : 1.2, 0.42 * (st.t - STOPS[i - 1].t))); for (const j of st.m) stations[j].stop = i; });
+  const POOL = THEMES.flatMap(t => t.items.flatMap(it => it.kind === 'serie' ? Array.from({ length: it.n }, (_, i) => it.id + '_' + (i + 1)) : [it.id])), N = POOL.length;   // small prints: all the memories, mixed
+  let st0 = 1; while (N % st0 === 0 || st0 < 11) st0++;   // a stride that goes through all of them before coming back: no two close prints alike
+  STOPS.forEach((st, i) => { for (let f = 0; f < 3; f++) { const d = document.createElement('div'); d.className = 'tf'; const im = new Image(); im.alt = ''; im.dataset.src = 't/' + POOL[((i * 3 + f) * st0) % N] + '.jpg'; d.appendChild(im); world.appendChild(d); FILL.push({ el: d, im, st: i, on: false }); } });
+})();
+function layoutTable() {   // where everything lies on the table (same table on every visit: the random numbers are fixed)
+  let rs = 20; const R = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+  const sx = 1.16 * VW, sy = 0.94 * VH; let X = 0, Y = 0, dir = -0.4;
+  STOPS.forEach((st, i) => {
+    if (i > 0) { let got = null;
+      for (let n = 0; n < 80 && !got; n++) { const d = dir + (R() - 0.5) * (st.big ? 2.6 : 1.5) * (1 + n / 30), step = (st.big ? 1.5 : 1.04) * (1 + 0.14 * R()) * (1 + n / 60), nx = X + Math.cos(d) * sx * step, ny = Y + Math.sin(d) * sy * step;
+        if (STOPS.slice(0, i).every(o => Math.hypot((nx - o.X) / sx, (ny - o.Y) / sy) > 1.02)) got = [nx, ny, d]; }
+      if (!got) got = [X + Math.cos(dir) * sx * 2.5, Y + Math.sin(dir) * sy * 2.5, dir];
+      [X, Y, dir] = got; }
+    st.X = X; st.Y = Y; st.b = (R() - 0.5) * 0.36; st.bow = (R() < 0.5 ? -1 : 1) * (0.06 + 0.1 * R());   // b: how this stop's prints lie on the table; bow: the curve of the flight to it
+    for (const j of st.m) { const s = stations[j], rx = (s.side || 0) * 3 * U + (s.ox || 0), ry = s.oy || 0; s.X = X + Math.cos(st.b) * rx - Math.sin(st.b) * ry; s.Y = Y + Math.sin(st.b) * rx + Math.cos(st.b) * ry; s.A = (s.tilt || 0) * Math.PI / 180 + st.b; }
+  });
+  FILL.forEach(f => { const st = STOPS[f.st], a = R() * 6.2832, r = 0.5 + 0.45 * R(); f.X = st.X + Math.cos(a) * sx * r; f.Y = st.Y + Math.sin(a) * sy * r; f.h = -0.3 - 0.55 * R(); f.A = (R() - 0.5) * 0.9; f.el.style.width = Math.round((0.27 + 0.1 * R()) * Math.min(VW, 520)) + 'px'; });
 }
-function place(s, p, veil) {   // veil: stay out of sight while waiting (used behind two prints, where it would show between them)
-  let z, x, y, ry, op;
-  if (p < 0) { const t = -p; z = -Math.pow(t, 1.2) * 950; x = s.side * (3 + 20 * t) * U; y = -5 * t * U; ry = -s.side * 16 * Math.min(t, 1.2); op = clamp(2.1 - t * 1.45); if (veil) op *= clamp((p + 1) / 0.3); }
-  else if (p < HOLD) { z = 0; x = s.side * 3 * U; y = 0; ry = 0; op = 1; }
-  else { const u = (p - HOLD) / (1 - HOLD); z = u * u * (s.title ? 900 : 780); x = s.side * (3 + 78 * u * u) * U; y = 0; ry = s.side * 26 * u; op = clamp(1 - u * 1.5); }
-  s.el.style.transform = 'translate(-50%,-50%) translate3d(' + (x + (s.ox || 0)).toFixed(1) + 'px,' + (y + (s.oy || 0)).toFixed(1) + 'px,' + z.toFixed(1) + 'px) rotateY(' + ry.toFixed(2) + 'deg) rotateZ(' + s.tilt + 'deg)' + (s.slot ? ' scale(' + s.sc + ')' : '');
-  s.el.style.opacity = op.toFixed(3); s.el.style.zIndex = String(2000 + Math.round(z)); s.el.style.pointerEvents = p === 0 ? 'auto' : 'none';   // explicit order too: a print further back never paints over a nearer one
-  if (s.cap) s.cap.style.opacity = (p < 0 ? clamp((p + 0.3) / 0.3) : p < HOLD ? 1 : clamp(1 - (p - HOLD) / 0.2)).toFixed(2);
+function camAt(t) {   // the camera: X, Y = the point of the table at the middle of the screen, r = its turn, H = its height (1 = a print at its usual size), o = how visible the table is
+  const n = STOPS.length; let i = 0; while (i + 1 < n && STOPS[i + 1].t <= t) i++;
+  const a = STOPS[i], c = { X: a.X, Y: a.Y, r: -a.b, H: 1, u: 0, o: 1, i, dest: i };
+  if (i + 1 < n && t >= STOPS[i + 1].t - STOPS[i + 1].M) {
+    const b = STOPS[i + 1], u = clamp((t - (b.t - b.M)) / b.M), e = u * u * u * (u * (6 * u - 15) + 10), dx = b.X - a.X, dy = b.Y - a.Y, dn = Math.hypot(dx / VW, dy / VH), bw = Math.sin(Math.PI * e) * b.bow;
+    c.X = a.X + dx * e - dy * bw; c.Y = a.Y + dy * e + dx * bw; c.r = -a.b + (a.b - b.b) * e + 0.07 * Math.sign(b.bow) * Math.sin(Math.PI * u);
+    c.H = 1 + Math.min(1.1, 0.5 + 0.32 * dn) * Math.pow(Math.sin(Math.PI * u), 1.3); c.u = u; c.dest = i + 1;
+  } else if (i === n - 1 && t > tripEnd - EXIT) { const u = clamp((t - (tripEnd - EXIT)) / EXIT), e = u * u; c.H = 1 + 2.2 * e; c.r = -a.b - 0.25 * e; c.Y = a.Y - 0.25 * VH * e; c.o = clamp((1 - u) / 0.45); c.u = u; }
+  return c;
+}
+function proj(X, Y, h, c) { const f = 1 / (c.H - h), dx = X - c.X, dy = Y - c.Y, co = Math.cos(c.r), si = Math.sin(c.r); return [(co * dx - si * dy) * f, (si * dx + co * dy) * f, f]; }
+function onScreen(s, c) { const [x, y, f] = proj(s.X, s.Y, 0, c), r = 0.62 * Math.max(VW * 0.9, VH * 0.75) * f; return Math.abs(x) < VW / 2 + r && Math.abs(y) < VH / 2 + r; }
+function putCard(s, c, top) {
+  const [x, y, f] = proj(s.X, s.Y, 0, c);
+  s.el.style.transform = 'translate(-50%,-50%) translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) rotate(' + (s.A + c.r).toFixed(4) + 'rad) scale(' + ((s.slot ? s.sc : 1) * f).toFixed(4) + ')';
+  s.el.style.opacity = c.o.toFixed(3); s.el.style.zIndex = top ? '3100' : '3000'; s.el.style.pointerEvents = top && c.u === 0 ? 'auto' : 'none'; if (s.cap) s.cap.style.opacity = '1';
+}
+let bgH = 1;
+function putTable(c) {   // the small prints deeper on the table appear as the camera rises; the blurred background follows the height a little
+  const op = clamp((c.H - 1) / 0.3) * 0.82 * c.o;
+  for (const f of FILL) { const near = Math.abs(f.st - c.i) <= 2;
+    if (!near || op < 0.01) { if (f.on) { f.on = false; f.el.style.display = 'none'; } continue; }
+    const [x, y, s] = proj(f.X, f.Y, f.h, c); if (Math.abs(x) > VW * 0.9 || Math.abs(y) > VH * 0.9) { if (f.on) { f.on = false; f.el.style.display = 'none'; } continue; }
+    if (!f.on) { f.on = true; f.el.style.display = 'block'; lazy(f.im); }
+    f.el.style.transform = 'translate(-50%,-50%) translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) rotate(' + (f.A + c.r).toFixed(4) + 'rad) scale(' + s.toFixed(4) + ')'; f.el.style.opacity = op.toFixed(3); }
+  if (Math.abs(c.H - bgH) > 0.002) { bgH = c.H; const z = 'scale(' + (1 + 0.07 * (c.H - 1)).toFixed(4) + ')'; bgs.forEach(b => b.style.transform = z); }
 }
 let chapOn = null, syncN = 0;
 function renderTrip() {
-  const t = tau, k = kAt(t), n = stations.length, lo = Math.max(0, k - 3), hi = Math.min(n - 1, k + 2), tw = k + 1 < n ? T[k + 1] : Infinity;   // tw: when the waiting print(s) take over
-  const vis = j => j <= k ? t < OUT[j] + QD[j] : T[j] <= tw + 1e-3;   // still leaving, on screen, or waiting in the distance
-  for (const j of [...active]) if (j < lo || j > hi || !vis(j)) hideCard(j);
-  const two = k >= 0 && groupOf(k).length > 1;
-  for (let j = lo; j <= hi; j++) if (vis(j)) place(showCard(j), pOf(j, t), two && j > k);
+  const t = tau, k = kAt(t), n = stations.length, kk = Math.max(0, k), lo = Math.max(0, kk - 4), hi = Math.min(n - 1, kk + 4), c = camAt(t), top = STOPS[c.dest].m, born = burstIn && t < T[0] + 0.85;
+  for (const j of [...active]) if (j < lo || j > hi || !onScreen(stations[j], c)) hideCard(j);
+  for (let j = lo; j <= hi; j++) { const s = stations[j]; if (!onScreen(s, c)) continue; showCard(j); if (!(born && j === 0)) putCard(s, c, top.includes(j)); }
+  putTable(c);
+  if (born) { const s = stations[0], u = clamp((t - T[0]) / 0.62), e = easeOut(u), bk = 1 + 2.4 * Math.pow(u - 1, 3) + 1.4 * Math.pow(u - 1, 2);   // thrown out of the burst: from its heart to its place, growing, with a slight overshoot
+    s.el.style.opacity = clamp((t - (T[0] - 0.04)) / 0.1).toFixed(3); s.el.style.zIndex = '2400';
+    s.el.style.transform = 'translate(-50%,-50%) translate3d(' + ((FW.pt.x - VW / 2) * (1 - e) + (s.side * 3 * U + s.ox) * e).toFixed(1) + 'px,' + ((FW.pt.y - VH * 0.48) * (1 - e) + s.oy * e).toFixed(1) + 'px,0) rotateZ(' + (s.tilt - 16 * (1 - e)).toFixed(2) + 'deg) scale(' + (0.04 + 0.96 * (u > 0 ? bk : 0)).toFixed(3) + ')';
+    if (s.cap) s.cap.style.opacity = clamp((u - 0.6) / 0.4).toFixed(2); } else if (burstIn && t >= T[0] + 0.85) burstIn = false;
   if (k >= 0) { for (const j of groupOf(k)) { const s = stations[j]; if (s.ft) { let i = 0; while (i < s.ft.length - 1 && s.ft[i + 1] <= t) i++; if (i !== s.cur) flip(s, i); } } } else setBg(thumbOf(stations[0]));
-  const nx = stations[hi + 1]; if (nx && nx.imgs) lazy(nx.imgs[0]);
+  for (let j = kk + 1; j <= Math.min(n - 1, kk + 4); j++) { const s = stations[j]; if (s.imgs) lazy(s.imgs[0]); }   // the next prints are ready before the camera shows them
   setFocus(k);
   if (k >= 0 && stations[k].video && stations[k].it.sound && !paused && Math.abs(t - syncN) > 0.45) { syncN = t; syncVid(stations[k]); }
   const g0 = k >= 0 ? stations[groupOf(k)[0]] : null, ch = g0 && g0.chap && t < Math.min(OUT[k] - 0.25, T[k] + 3.8) ? g0.chap : null;   // chapter title above its first photo
   if (ch !== chapOn) { chapOn = ch; const el = $('chap'); if (ch) { el.firstChild.textContent = ch.title; el.lastChild.textContent = ch.sub || ''; } el.classList.toggle('show', !!ch); }
   $('prog').style.transform = 'scaleX(' + clamp(t / tripEnd).toFixed(4) + ')';
 }
-function clearTrip() { for (const k of [...active]) hideCard(k); setFocus(-2); chapOn = null; $('chap').classList.remove('show'); }
-function seek(k) { k = clamp(k, 0, stations.length - 1); if (finOn) stopFin(); if (introOn) endIntro(); tripOn = true; root.classList.add('trip'); tau = T[k] - 0.02; lastSong = -1; musicSeek(); renderTrip(); }
+function clearTrip() { for (const f of FILL) if (f.on) { f.on = false; f.el.style.display = 'none'; } for (const k of [...active]) hideCard(k); setFocus(-2); chapOn = null; $('chap').classList.remove('show'); }
+function seek(k) { k = clamp(k, 0, stations.length - 1); if (finOn) stopFin(); if (introOn) endIntro(); FW.stop(); arrival = burstIn = false; tripOn = true; root.classList.add('trip'); tau = T[k] - 0.02; lastSong = -1; musicSeek(); renderTrip(); }
 function curK() { return Math.max(0, kAt(tau)); }
 
 /* ---------- arrival ---------- */
@@ -373,19 +433,199 @@ CLOUD.forEach(([id, x, y, z, r, w], i) => {
   f.style.animationDuration = (5.5 + i * 0.7) + 's'; f.style.animationDelay = (-i * 1.3) + 's'; f.appendChild(im); d.appendChild(f); d.g = [x, y, z, r, w]; $('cloudIn').appendChild(d);
 });
 function layoutCloud() { const vh = VH / 100; [...$('cloudIn').children].forEach(d => { const [x, y, z, r, w] = d.g; d.style.width = (w * U) + 'px'; d.style.transform = 'translate(-50%,-50%) translate3d(' + (x * U) + 'px,' + (y * vh) + 'px,' + z + 'px) rotate(' + r + 'deg)'; }); }
-const REVEAL = [4, 7, 0, 3, 5, 1, 8, 2, 6];   // far prints first, the closest last; one on each half beat of the piano intro
-function startLoad() { root.classList.remove('gate'); root.classList.add('loading'); loadOn = true; tau = 0; lastSong = -1; }
+function startLoad() { root.classList.remove('gate'); root.classList.add('loading'); $('app').scrollTop = $('app').scrollLeft = 0; loadOn = true; tau = 0; lastSong = -1; setTimeout(() => { $('cloudIn').parentNode.style.display = 'none'; }, 600); }   // the dim prints of the password screen leave: the sky is for the fireworks
 function loadStep() { $('lfill').style.transform = 'scaleX(' + clamp(tau / Math.max(0.1, LD)).toFixed(3) + ')'; if (tau >= LD) { loadOn = false; root.classList.remove('loading'); startIntro(); } }
-function startIntro() { root.classList.remove('gate'); introOn = true; $('halo').classList.add('go'); }
+function startIntro() { root.classList.remove('gate'); introOn = true; arrival = true; $('halo').classList.add('go'); $('cloudIn').parentNode.style.display = 'none'; FW.start(); }
 function endIntro() { introOn = false; $('hero').style.opacity = '0'; $('hero').style.pointerEvents = 'none'; }
+let burstIn = false;   // true while the first photo is being thrown out of the light
 function introStep() {
-  const t = tau, ti = t - LD, push = clamp((t - (T[0] - 3.3)) / 3.0), e = easeIn(push);
-  REVEAL.forEach((ci, n) => { if (t >= S.reveal[n]) $('cloudIn').children[ci].classList.add('clear'); });
-  $('sub').classList.toggle('show', ti > 1.2 && t < T[0] - 3.4);
-  $('cloudIn').style.transform = 'translateZ(' + (ti * 14 + e * 1250).toFixed(1) + 'px) rotateY(' + (Math.sin(ti * 0.5) * 5 * (1 - push)).toFixed(2) + 'deg) rotateX(' + (Math.cos(ti * 0.4) * 2.5 * (1 - push)).toFixed(2) + 'deg)';
-  $('title').style.opacity = clamp(1 - push * 2.2).toFixed(3); $('title').style.transform = 'scale(' + (1 + e * 0.5).toFixed(3) + ')';
-  if (push > 0.45 && !tripOn && !finOn) { tripOn = true; root.classList.add('trip'); }
-  if (push >= 1) endIntro();
+  const t = tau, ti = t - LD, b = S.b, out = clamp((t - (FW.tD - 0.2)) / 0.65);   // the title stays above "20 ans" and leaves when the camera dives
+  $('sub').classList.toggle('show', ti > 1.1 && t < b[5]);
+  $('title').style.opacity = (1 - out).toFixed(3); $('title').style.transform = 'translateY(' + (-14 * out).toFixed(1) + 'px) scale(' + (1 - 0.05 * out).toFixed(3) + ')';
+  if (t >= T[0] - 0.1 && !tripOn && !finOn) { tripOn = true; burstIn = true; root.classList.add('trip', 'snap'); setTimeout(() => root.classList.remove('snap'), 900); }   // the swap of background hides in the flash
+  if (t >= T[0] + 0.05) endIntro();
+}
+
+/* ---------- the arrival: fireworks ---------- */
+// A show on its own transparent canvas over the night sky, entirely on the track's clock: every shell bursts on a beat of the piano (S.b).
+// The last rocket writes "20 ans" in sparks (beat 8). The title stays above it; light runs through the letters on the next two beats while the music
+// fades. Then the camera dives: it goes THROUGH the zero of "20" (the letters shatter into glitter as it crosses, beat 11), flies down a tunnel of
+// sparks and through three rings bursting ahead of it, towards a light that grows until it fills the screen exactly on the first kick of Lonely:
+// that light throws the photos out. Sparks live in a real 3D space seen by one camera (perspective centred on the hole of the zero), so the near
+// ones rush past and the far ones come slowly.
+const TXT = {"pts":[[-0.5,0.0859,0],[-0.4945,0.0462,0],[-0.4828,0.0642,0],[-0.474,0.0808,0],[-0.4729,0.0455,0],[-0.4685,0.06,0],[-0.4642,0.1066,0],[-0.4618,0.028,0],[-0.4602,-0.0013,0],[-0.4551,0.0851,0],[-0.4541,0.1309,0],[-0.4537,0.0445,0],[-0.4454,0.0646,0],[-0.4385,0.1091,0],[-0.4369,0.0208,0],[-0.4367,0.0019,0],[-0.43,0.1233,0],[-0.4291,-0.0183,0],[-0.4289,0.0851,0],[-0.4269,0.0409,0],[-0.4215,0.0629,0],[-0.4213,-0.042,0],[-0.4206,0.0027,0],[-0.4166,0.0231,0],[-0.4148,0.1079,0],[-0.4086,0.0476,0],[-0.4078,-0.0136,0],[-0.4063,-0.0602,0],[-0.4058,0.1227,0],[-0.405,0.0887,0],[-0.3974,-0.0363,0],[-0.3936,0.1025,0],[-0.3935,0.0205,0],[-0.3915,-0.4005,0],[-0.3914,-0.364,0],[-0.3896,0.0628,0],[-0.3895,0.0027,0],[-0.3856,0.0401,0],[-0.3849,-0.3412,0],[-0.3849,-0.0142,0],[-0.3848,-0.0592,0],[-0.3836,0.0868,0],[-0.3815,-0.3852,0],[-0.3751,-0.0371,0],[-0.3737,0.0044,0],[-0.3729,-0.4093,0],[-0.3729,-0.3691,0],[-0.3726,0.0632,0],[-0.3724,0.0204,0],[-0.369,-0.077,0],[-0.3688,0.1029,0],[-0.3618,-0.3896,0],[-0.3613,-0.3405,0],[-0.3608,-0.0534,0],[-0.3599,-0.1019,0],[-0.3596,-0.0207,0],[-0.3589,0.0821,0],[-0.3572,-0.4217,0],[-0.3569,0.0442,0],[-0.3498,0.1082,0],[-0.3482,-0.0801,0],[-0.3458,-0.0374,0],[-0.3455,0.0218,0],[-0.3426,-0.1194,0],[-0.3424,-0.4039,0],[-0.3421,0.0644,0],[-0.342,-0.3621,0],[-0.3398,-0.098,0],[-0.3387,-0.059,0],[-0.3369,-0.4283,0],[-0.3366,-0.3837,0],[-0.3361,-0.0167,0],[-0.335,0.0855,0],[-0.3348,-0.3452,0],[-0.3309,0.0429,0],[-0.3275,0.0624,0],[-0.3267,-0.1352,0],[-0.3253,-0.0764,0],[-0.3215,-0.4,0],[-0.3214,-0.4437,0],[-0.3214,-0.1233,0],[-0.3206,0.0245,0],[-0.3196,-0.0383,0],[-0.3191,-0.3632,0],[-0.3164,-0.1553,0],[-0.3156,-0.1019,0],[-0.3136,0.0875,0],[-0.3127,-0.0593,0],[-0.3106,0.0426,0],[-0.3093,-0.4212,0],[-0.309,-0.3843,0],[-0.304,-0.1425,0],[-0.3014,0.0639,0],[-0.3013,-0.4092,0],[-0.3004,0.0071,0],[-0.2976,-0.4449,0],[-0.2973,0.0256,0],[-0.297,-0.1182,0],[-0.2958,-0.0777,0],[-0.2953,-0.3687,0],[-0.293,-0.4275,0],[-0.293,-0.38,0],[-0.291,-0.1645,0],[-0.2885,0.0417,0],[-0.2879,0.0847,0],[-0.2855,-0.0968,0],[-0.2808,0.0608,0],[-0.2786,-0.4631,0],[-0.2782,-0.0833,0],[-0.2769,-0.4441,0],[-0.2768,-0.1193,0],[-0.2753,0.0201,0],[-0.2742,-0.1374,0],[-0.2732,-0.4079,0],[-0.2726,-0.1836,0],[-0.2692,0.086,0],[-0.269,-0.1632,0],[-0.2681,-0.0946,0],[-0.2677,-0.4269,0],[-0.2675,-0.3865,0],[-0.2673,0.0398,0],[-0.2612,-0.1973,0],[-0.2583,0.0032,0],[-0.258,-0.1348,0],[-0.254,-0.4652,0],[-0.2537,-0.1824,0],[-0.2536,0.0223,0],[-0.2529,-0.2198,0],[-0.2515,-0.4003,0],[-0.2502,-0.1174,0],[-0.2501,0.0613,0],[-0.2485,-0.4472,0],[-0.2463,-0.4304,0],[-0.2426,0.0428,0],[-0.2398,-0.1552,0],[-0.2396,-0.3838,0],[-0.2386,-0.203,0],[-0.2342,-0.4611,0],[-0.2341,-0.2238,0],[-0.2338,-0.4047,0],[-0.233,0.0028,0],[-0.2302,-0.1187,0],[-0.2293,-0.4437,0],[-0.2276,0.0642,0],[-0.2275,-0.1432,0],[-0.2271,0.0248,0],[-0.2262,-0.184,0],[-0.2224,-0.1982,0],[-0.2197,0.0477,0],[-0.2184,-0.2405,0],[-0.2157,-0.1601,0],[-0.2155,-0.3864,0],[-0.2144,-0.4293,0],[-0.2105,0.0025,0],[-0.2103,-0.1807,0],[-0.2101,-0.2192,0],[-0.2081,0.0627,0],[-0.2065,-0.4052,0],[-0.2051,-0.4618,0],[-0.2043,-0.445,0],[-0.204,-0.1436,0],[-0.2031,0.0187,0],[-0.2013,-0.2595,0],[-0.1992,-0.2035,0],[-0.1975,-0.1576,0],[-0.1971,-0.2439,0],[-0.195,-0.2783,0],[-0.1949,0.0434,0],[-0.1947,-0.3844,0],[-0.1937,-0.4237,0],[-0.187,-0.4685,0],[-0.1843,0.0219,0],[-0.1842,0.0628,0],[-0.1835,-0.2624,0],[-0.183,0.0017,0],[-0.182,-0.4496,0],[-0.1807,-0.1844,0],[-0.1781,-0.2173,0],[-0.1778,-0.4074,0],[-0.1744,-0.3875,0],[-0.1744,-0.3059,0],[-0.1742,-0.2412,0],[-0.1732,0.0466,0],[-0.173,-0.1957,0],[-0.1704,-0.3479,0],[-0.1669,-0.4242,0],[-0.1669,-0.2816,0],[-0.1643,0.001,0],[-0.1633,-0.2223,0],[-0.1618,-0.2581,0],[-0.1603,0.0193,0],[-0.1589,-0.3592,0],[-0.1567,-0.324,0],[-0.1562,-0.4005,0],[-0.1551,0.0644,0],[-0.1544,-0.4475,0],[-0.1522,-0.2995,0],[-0.1518,-0.3488,0],[-0.1509,-0.2388,0],[-0.1505,0.0429,0],[-0.1497,-0.4216,0],[-0.1453,-0.3805,0],[-0.1438,-0.2854,0],[-0.1398,0.0684,0],[-0.1397,0.0048,0],[-0.1393,-0.3199,0],[-0.1388,-0.3646,0],[-0.1384,-0.2627,0],[-0.1359,-0.4445,0],[-0.1347,-0.2244,0],[-0.134,-0.4006,0],[-0.1333,0.0189,0],[-0.1279,-0.2838,0],[-0.1277,-0.4276,0],[-0.1272,-0.2464,0],[-0.1261,-0.3826,0],[-0.1255,-0.3409,0],[-0.1242,0.047,0],[-0.1197,-0.3006,0],[-0.1175,-0.4089,0],[-0.1157,-0.0018,0],[-0.1156,0.0633,0],[-0.1117,0.0286,0],[-0.1112,-0.3249,0],[-0.1104,-0.2632,0],[-0.1096,-0.3612,0],[-0.1058,-0.3001,0],[-0.1036,-0.343,0],[-0.1025,-0.3819,0],[-0.1009,0.0482,0],[-0.1002,-0.2784,0],[-0.0937,0.001,0],[-0.0932,-0.3652,0],[-0.0929,-0.4056,0],[-0.0896,0.0642,0],[-0.0847,0.0203,0],[-0.0846,-0.3245,0],[-0.0804,-0.3051,0],[-0.0781,-0.3846,0],[-0.0761,0.0405,0],[-0.0747,-0.3393,0],[-0.0668,0.0652,0],[-0.0656,0.0267,0],[-0.0517,0.049,0],[-0.0466,0.066,0],[0.0412,-0.0579,0],[0.0423,-0.0193,0],[0.0436,-0.0944,0],[0.0474,-0.0395,0],[0.0475,-0.0833,0],[0.0503,-0.1386,0],[0.0515,-0.1833,0],[0.0526,0.0031,0],[0.056,-0.1145,0],[0.0585,-0.0951,0],[0.0613,-0.0588,0],[0.0631,-0.2023,0],[0.0642,-0.0193,0],[0.0668,-0.1602,0],[0.0672,0.0446,0],[0.0704,0.0282,0],[0.0707,-0.0346,0],[0.0708,-0.2221,0],[0.0742,-0.137,0],[0.075,-0.1224,0],[0.0772,-0.178,0],[0.0776,-0.0832,0],[0.0786,0.0019,0],[0.0822,-0.0628,0],[0.0824,-0.1593,0],[0.0833,-0.0218,0],[0.0853,0.0442,0],[0.0861,-0.2421,0],[0.0869,-0.1997,0],[0.0874,-0.2773,0],[0.0881,-0.1035,0],[0.094,-0.2607,0],[0.0948,-0.0748,0],[0.0962,0.064,0],[0.0974,0.0245,0],[0.0979,-0.0404,0],[0.0989,-0.1149,0],[0.1013,-0.1847,0],[0.1021,-0.141,0],[0.1025,-0.2196,0],[0.1035,0.0075,0],[0.1061,-0.0599,0],[0.1062,-0.0985,0],[0.107,-0.3032,0],[0.1073,0.0833,0],[0.1075,-0.2021,0],[0.1103,-0.2807,0],[0.1106,-0.0122,0],[0.1107,0.0481,0],[0.1108,-0.2383,0],[0.1145,-0.1644,0],[0.1174,-0.0821,0],[0.1176,0.0683,0],[0.1197,0.104,0],[0.1221,-0.1176,0],[0.1231,-0.2255,0],[0.1233,-0.1387,0],[0.1233,-0.0018,0],[0.1237,-0.3222,0],[0.124,0.0224,0],[0.1247,-0.2627,0],[0.1263,-0.1811,0],[0.1263,-0.0368,0],[0.1292,-0.1633,0],[0.1295,0.0845,0],[0.1303,-0.0182,0],[0.1307,-0.2981,0],[0.133,-0.283,0],[0.1333,-0.197,0],[0.1372,-0.2412,0],[0.1373,0.0459,0],[0.1382,-0.3478,0],[0.1407,-0.1817,0],[0.1443,0.1044,0],[0.1465,-0.3248,0],[0.147,0.0668,0],[0.1471,-0.2631,0],[0.1475,-0.2204,0],[0.1486,0.026,0],[0.1532,0.0416,0],[0.1549,-0.2437,0],[0.1559,-0.2867,0],[0.1561,0.089,0],[0.157,0.121,0],[0.1578,-0.3396,0],[0.1603,-0.198,0],[0.1626,-0.3057,0],[0.1689,-0.3636,0],[0.1694,0.0619,0],[0.1697,0.1027,0],[0.1702,-0.2239,0],[0.1708,-0.3259,0],[0.1743,-0.2665,0],[0.177,0.0843,0],[0.1794,-0.2859,0],[0.181,-0.3424,0],[0.1833,-0.3804,0],[0.1834,0.0467,0],[0.1836,-0.3047,0],[0.1837,0.1298,0],[0.1875,-0.3691,0],[0.1886,-0.2577,0],[0.1938,0.0626,0],[0.1947,0.1051,0],[0.1957,-0.3226,0],[0.2,0.0886,0],[0.2005,-0.2793,0],[0.2014,0.0443,0],[0.2026,-0.2993,0],[0.2027,-0.3439,0],[0.2059,-0.3841,0],[0.2061,0.1253,0],[0.2144,0.1085,0],[0.2166,-0.4022,0],[0.2166,-0.3244,0],[0.2196,0.0604,0],[0.2197,-0.3665,0],[0.2252,-0.3421,0],[0.2265,-0.4292,0],[0.2272,0.1225,0],[0.2302,0.0463,0],[0.2303,0.0849,0],[0.2304,-0.3847,0],[0.2363,-0.4011,0],[0.2369,-0.3666,0],[0.2373,-0.3277,0],[0.2408,0.0655,0],[0.241,0.101,0],[0.2464,-0.4288,0],[0.247,0.1256,0],[0.2471,-0.3456,0],[0.2476,0.048,0],[0.2502,0.087,0],[0.2503,-0.3864,0],[0.2584,0.0671,0],[0.2586,-0.4445,0],[0.2602,0.0226,0],[0.2609,-0.4091,0],[0.2637,0.1072,0],[0.2674,-0.3684,0],[0.2708,0.0815,0],[0.2738,-0.4219,0],[0.274,-0.386,0],[0.278,0.0482,0],[0.2821,-0.4467,0],[0.2833,-0.462,0],[0.2855,0.0033,0],[0.2858,0.066,0],[0.2877,0.0222,0],[0.2887,-0.4047,0],[0.2909,0.1075,0],[0.2942,0.0475,0],[0.2996,-0.4215,0],[0.3006,-0.3838,0],[0.3015,0.0806,0],[0.3051,0.0259,0],[0.3053,-0.4086,0],[0.3065,-0.4647,0],[0.3089,0.0004,0],[0.3091,-0.3633,0],[0.3128,-0.0353,0],[0.3139,-0.4415,0],[0.315,0.0657,0],[0.3176,-0.0138,0],[0.3187,0.047,0],[0.3194,-0.3836,0],[0.323,0.0843,0],[0.3235,-0.427,0],[0.3287,-0.4432,0],[0.3289,0.0032,0],[0.3303,0.0602,0],[0.3328,-0.3632,0],[0.3339,0.028,0],[0.3356,-0.4076,0],[0.3366,-0.0351,0],[0.3384,-0.4624,0],[0.3456,0.048,0],[0.3463,-0.0606,0],[0.348,-0.4248,0],[0.3482,-0.0197,0],[0.35,-0.3887,0],[0.3519,-0.4009,0],[0.352,-0.4628,0],[0.3531,-0.4428,0],[0.3536,0.0081,0],[0.3547,0.0268,0],[0.3567,-0.0834,0],[0.3608,-0.0343,0],[0.3678,-0.4229,0],[0.3699,-0.06,0],[0.3712,-0.3814,0],[0.3719,-0.1034,0],[0.3723,-0.0142,0],[0.3776,-0.4639,0],[0.3785,-0.1416,0],[0.379,0.0029,0],[0.3795,0.0267,0],[0.3798,-0.0766,0],[0.383,-0.0375,0],[0.3833,-0.4451,0],[0.3848,-0.4053,0],[0.3851,-0.1221,0],[0.3894,-0.1011,0],[0.3895,-0.3847,0],[0.3917,-0.0138,0],[0.3923,-0.1644,0],[0.3954,-0.2797,0],[0.3963,-0.1971,0],[0.3968,-0.4261,0],[0.3968,-0.0554,0],[0.3995,-0.0348,0],[0.3999,-0.2243,0],[0.3999,-0.1823,0],[0.4003,-0.0815,0],[0.4012,-0.1354,0],[0.4024,-0.122,0],[0.4043,-0.2623,0],[0.4051,-0.3604,0],[0.4074,-0.3207,0],[0.4077,-0.4468,0],[0.4087,-0.4632,0],[0.4087,-0.4049,0],[0.4115,-0.3483,0],[0.4143,-0.2444,0],[0.4158,-0.2875,0],[0.416,-0.3023,0],[0.416,-0.0181,0],[0.4162,-0.4255,0],[0.4162,-0.3863,0],[0.4168,-0.2028,0],[0.4183,-0.0613,0],[0.4188,-0.1022,0],[0.4206,-0.1562,0],[0.4236,-0.3648,0],[0.4237,-0.221,0],[0.4248,-0.4486,0],[0.4259,-0.2639,0],[0.4267,-0.1384,0],[0.4288,-0.4617,0],[0.4299,-0.0783,0],[0.4306,-0.1781,0],[0.4318,-0.4048,0],[0.4321,-0.3243,0],[0.4323,-0.1154,0],[0.4348,-0.3817,0],[0.4368,-0.2828,0],[0.4381,-0.0996,0],[0.4388,-0.3079,0],[0.4404,-0.1587,0],[0.4411,-0.3489,0],[0.4427,-0.2028,0],[0.4429,-0.2458,0],[0.443,-0.4237,0],[0.4457,-0.3655,0],[0.4502,-0.1231,0],[0.4513,-0.1384,0],[0.4515,-0.2668,0],[0.4522,-0.4421,0],[0.4526,-0.4044,0],[0.4528,-0.2184,0],[0.453,-0.3203,0],[0.4539,-0.1765,0],[0.4591,-0.3393,0],[0.4626,-0.2449,0],[0.4631,-0.3884,0],[0.4639,-0.1591,0],[0.465,-0.2855,0],[0.4669,-0.2014,0],[0.467,-0.3046,0],[0.4672,-0.43,0],[0.4721,-0.1756,0],[0.4723,-0.2638,0],[0.4736,-0.3263,0],[0.4741,-0.3601,0],[0.4776,-0.4487,0],[0.478,-0.2236,0],[0.4783,-0.4083,0],[0.4816,-0.4209,0],[0.4825,-0.2014,0],[0.4828,-0.2789,0],[0.485,-0.2995,0],[0.4892,-0.2434,0],[0.4908,-0.3461,0],[0.4935,-0.4082,0],[0.4937,-0.2598,0],[0.5,-0.3197,0],[-0.3921,0.4031,1],[-0.3855,0.418,1],[-0.3808,0.4284,1],[-0.3806,0.4025,1],[-0.3777,0.3909,1],[-0.376,0.3624,1],[-0.3705,0.3785,1],[-0.3693,0.3522,1],[-0.3692,0.4439,1],[-0.3684,0.4151,1],[-0.3648,0.3617,1],[-0.3644,0.3931,1],[-0.3626,0.4296,1],[-0.3611,0.4017,1],[-0.3609,0.3342,1],[-0.3569,0.3246,1],[-0.3551,0.4454,1],[-0.3549,0.3521,1],[-0.354,0.375,1],[-0.3532,0.4157,1],[-0.3504,0.4018,1],[-0.3504,0.4581,1],[-0.3498,0.336,1],[-0.3485,0.3876,1],[-0.3481,0.4299,1],[-0.3454,0.3089,1],[-0.3449,0.3644,1],[-0.3426,0.3223,1],[-0.3423,0.3476,1],[-0.3419,0.4463,1],[-0.3394,0.4194,1],[-0.3393,0.3746,1],[-0.3358,0.3091,1],[-0.335,0.4293,1],[-0.3334,0.3622,1],[-0.3333,0.2982,1],[-0.3327,0.4014,1],[-0.3293,0.3391,1],[-0.327,0.2817,1],[-0.3251,0.416,1],[-0.3217,0.4462,1],[-0.3213,0.3221,1],[-0.3213,0.3508,1],[-0.3192,0.3063,1],[-0.3183,0.4282,1],[-0.3182,0.2975,1],[-0.3165,0.3377,1],[-0.3156,0.405,1],[-0.315,0.3907,1],[-0.314,0.2656,1],[-0.3097,0.285,1],[-0.3092,0.4162,1],[-0.3076,0.3256,1],[-0.3071,0.4441,1],[-0.304,0.2679,1],[-0.3036,0.2951,1],[-0.3016,0.4061,1],[-0.3011,0.4314,1],[-0.2991,0.3902,1],[-0.2979,0.3079,1],[-0.2947,0.4199,1],[-0.2929,0.2583,1],[-0.2921,0.2838,1],[-0.2913,0.3793,1],[-0.2884,0.3896,1],[-0.2865,0.4053,1],[-0.2864,0.2653,1],[-0.2859,0.2442,1],[-0.2833,0.2981,1],[-0.28,0.377,1],[-0.2797,0.2817,1],[-0.277,0.2565,1],[-0.2767,0.4138,1],[-0.2732,0.3629,1],[-0.2732,0.3872,1],[-0.2702,0.239,1],[-0.267,0.2705,1],[-0.2669,0.401,1],[-0.2644,0.3507,1],[-0.2607,0.2795,1],[-0.2604,0.3798,1],[-0.2593,0.2579,1],[-0.2571,0.3883,1],[-0.2568,0.2665,1],[-0.2549,0.338,1],[-0.2538,0.239,1],[-0.2522,0.3653,1],[-0.2483,0.2559,1],[-0.2464,0.3731,1],[-0.2457,0.3517,1],[-0.2451,0.2261,1],[-0.2426,0.2406,1],[-0.2416,0.2695,1],[-0.237,0.334,1],[-0.2366,0.3643,1],[-0.2326,0.3226,1],[-0.2317,0.28,1],[-0.2302,0.3489,1],[-0.2295,0.3776,1],[-0.2282,0.2568,1],[-0.2264,0.2431,1],[-0.2257,0.3385,1],[-0.2257,0.4053,1],[-0.225,0.2708,1],[-0.2248,0.2985,1],[-0.224,0.3604,1],[-0.2218,0.307,1],[-0.2211,0.3906,1],[-0.2174,0.3491,1],[-0.2171,0.3191,1],[-0.2168,0.2538,1],[-0.215,0.2821,1],[-0.2144,0.375,1],[-0.214,0.4185,1],[-0.2109,0.307,1],[-0.2106,0.4054,1],[-0.21,0.2946,1],[-0.2074,0.3355,1],[-0.2068,0.3606,1],[-0.2062,0.2696,1],[-0.2059,0.3879,1],[-0.2029,0.3761,1],[-0.2016,0.2839,1],[-0.1987,0.3243,1],[-0.1987,0.3504,1],[-0.1981,0.4172,1],[-0.1958,0.3093,1],[-0.1957,0.2935,1],[-0.1957,0.3932,1],[-0.1942,0.4066,1],[-0.1935,0.2698,1],[-0.1923,0.3631,1],[-0.1919,0.3329,1],[-0.1915,0.4319,1],[-0.1874,0.2824,1],[-0.1851,0.3255,1],[-0.183,0.3755,1],[-0.1828,0.4195,1],[-0.1799,0.2957,1],[-0.1783,0.4318,1],[-0.178,0.3893,1],[-0.176,0.4031,1],[-0.1682,0.4146,1],[-0.1663,0.4442,1],[-0.1635,0.4282,1],[-0.1634,0.4052,1],[-0.1556,0.4431,1],[-0.1508,0.4157,1],[-0.1463,0.4277,1],[-0.1399,0.4197,1],[-0.1231,0.4164,1],[-0.1153,0.3907,1],[-0.1132,0.3623,1],[-0.1121,0.4039,1],[-0.1103,0.414,1],[-0.1051,0.3477,1],[-0.104,0.3753,1],[-0.1024,0.4291,1],[-0.1008,0.3327,1],[-0.0988,0.3902,1],[-0.0979,0.4057,1],[-0.0963,0.3634,1],[-0.0933,0.3194,1],[-0.0932,0.3788,1],[-0.0929,0.4179,1],[-0.0892,0.348,1],[-0.0891,0.4433,1],[-0.0872,0.4337,1],[-0.0871,0.3091,1],[-0.0846,0.3608,1],[-0.0837,0.3353,1],[-0.0821,0.3882,1],[-0.0811,0.2945,1],[-0.0808,0.4064,1],[-0.0789,0.3214,1],[-0.077,0.3491,1],[-0.0752,0.2828,1],[-0.0734,0.3777,1],[-0.0728,0.4144,1],[-0.0717,0.3123,1],[-0.07,0.3636,1],[-0.069,0.2985,1],[-0.069,0.4021,1],[-0.0678,0.3337,1],[-0.0666,0.3886,1],[-0.066,0.2713,1],[-0.0611,0.3766,1],[-0.0607,0.3242,1],[-0.0607,0.3521,1],[-0.0606,0.2578,1],[-0.0575,0.2836,1],[-0.0554,0.3911,1],[-0.0547,0.3643,1],[-0.0547,0.4064,1],[-0.0536,0.2439,1],[-0.0535,0.3072,1],[-0.0534,0.3373,1],[-0.0522,0.2701,1],[-0.0503,0.2959,1],[-0.0453,0.3216,1],[-0.044,0.2524,1],[-0.0431,0.2803,1],[-0.0425,0.3511,1],[-0.0418,0.3755,1],[-0.0398,0.308,1],[-0.0378,0.2702,1],[-0.0364,0.2978,1],[-0.0353,0.387,1],[-0.0341,0.3661,1],[-0.0299,0.3744,1],[-0.0292,0.3471,1],[-0.0285,0.2816,1],[-0.0242,0.3386,1],[-0.0213,0.3628,1],[-0.0164,0.349,1],[-0.0119,0.3216,1],[-0.0074,0.3611,1],[-0.0049,0.3352,1],[0.0031,0.3486,1],[0.0041,0.3198,1],[0.0076,0.3102,1],[0.0086,0.3332,1],[0.0158,0.3466,1],[0.019,0.3243,1],[0.0216,0.3366,1],[0.023,0.2952,1],[0.0253,0.3114,1],[0.029,0.3257,1],[0.039,0.2932,1],[0.0414,0.3094,1],[0.0421,0.3384,1],[0.0481,0.3215,1],[0.049,0.3781,1],[0.0509,0.2843,1],[0.0512,0.3487,1],[0.0524,0.3903,1],[0.0532,0.3104,1],[0.0548,0.3339,1],[0.0561,0.2926,1],[0.057,0.4297,1],[0.0574,0.4041,1],[0.059,0.3611,1],[0.0605,0.323,1],[0.0647,0.376,1],[0.065,0.2839,1],[0.0652,0.4157,1],[0.0653,0.3465,1],[0.0685,0.3656,1],[0.0694,0.2946,1],[0.071,0.3919,1],[0.0722,0.4067,1],[0.0724,0.4272,1],[0.0731,0.3357,1],[0.0741,0.3091,1],[0.0756,0.3742,1],[0.0778,0.32,1],[0.0793,0.3491,1],[0.081,0.4462,1],[0.0818,0.2852,1],[0.0819,0.4144,1],[0.0862,0.3918,1],[0.0874,0.338,1],[0.0879,0.4274,1],[0.088,0.3093,1],[0.0881,0.3654,1],[0.0886,0.294,1],[0.0888,0.4029,1],[0.0912,0.3199,1],[0.0921,0.3483,1],[0.093,0.414,1],[0.0937,0.3779,1],[0.1034,0.4278,1],[0.1435,0.417,1],[0.1465,0.433,1],[0.1577,0.4156,1],[0.1584,0.4439,1],[0.1661,0.4278,1],[0.1692,0.4188,1],[0.1743,0.447,1],[0.1771,0.4582,1],[0.1795,0.4311,1],[0.1827,0.308,1],[0.1862,0.3216,1],[0.1904,0.4435,1],[0.1931,0.2926,1],[0.1936,0.3101,1],[0.1949,0.4608,1],[0.1957,0.3632,1],[0.1961,0.3337,1],[0.1986,0.4301,1],[0.2006,0.3254,1],[0.203,0.2811,1],[0.2031,0.3524,1],[0.2037,0.4685,1],[0.2057,0.4444,1],[0.2064,0.376,1],[0.2088,0.365,1],[0.2095,0.3071,1],[0.2098,0.2692,1],[0.2098,0.3343,1],[0.2116,0.457,1],[0.2119,0.2936,1],[0.2127,0.4282,1],[0.2138,0.3921,1],[0.2139,0.4002,1],[0.2163,0.2832,1],[0.2174,0.324,1],[0.2189,0.3743,1],[0.2202,0.4446,1],[0.2212,0.3516,1],[0.2216,0.4138,1],[0.2249,0.2677,1],[0.2249,0.2974,1],[0.2255,0.3353,1],[0.2262,0.3603,1],[0.2267,0.4573,1],[0.2271,0.3091,1],[0.2272,0.4305,1],[0.2276,0.4067,1],[0.2281,0.3902,1],[0.2356,0.2816,1],[0.2358,0.3757,1],[0.2367,0.4417,1],[0.237,0.3462,1],[0.2372,0.4172,1],[0.2373,0.2541,1],[0.2386,0.4007,1],[0.2388,0.2938,1],[0.24,0.2713,1],[0.2422,0.3883,1],[0.2426,0.3603,1],[0.2434,0.4599,1],[0.2439,0.2412,1],[0.2448,0.4284,1],[0.2468,0.2559,1],[0.2472,0.2797,1],[0.2473,0.4197,1],[0.2484,0.3798,1],[0.2522,0.4453,1],[0.2567,0.4277,1],[0.257,0.3926,1],[0.2577,0.2662,1],[0.2588,0.4003,1],[0.2597,0.2402,1],[0.2649,0.2792,1],[0.2653,0.2547,1],[0.272,0.2388,1],[0.2732,0.2652,1],[0.2778,0.2573,1],[0.2792,0.2313,1],[0.2864,0.267,1],[0.2907,0.2408,1],[0.2986,0.2532,1],[0.2991,0.2303,1],[0.3042,0.2436,1],[0.3048,0.2941,1],[0.3049,0.266,1],[0.3063,0.3117,1],[0.3102,0.2816,1],[0.3135,0.2562,1],[0.3138,0.2293,1],[0.3201,0.2936,1],[0.321,0.2716,1],[0.3213,0.2426,1],[0.3219,0.3065,1],[0.3244,0.2582,1],[0.325,0.2281,1],[0.3305,0.2836,1],[0.332,0.2944,1],[0.3345,0.269,1],[0.3377,0.2441,1],[0.3399,0.2833,1],[0.3446,0.2536,1],[0.3497,0.2713,1]],"zero":[0.2667,-0.1694,0.1065,0.1805],"h":0.937};   // "20 ans" as points, sampled from the site's handwriting font by make_text_points.py: pts = [x, y, line], unit = the block's width; zero = centre and half-axes of the hole of the 0
+const FW = (() => {
+  const cv = $('fw'), ctx = cv.getContext('2d'), P = [], R = [], G = [], RG = [], spr = new Map(), SW = [];
+  const GOLD = [255, 198, 108], ROSE = [255, 104, 150], TEAL = [104, 232, 214], VIOL = [186, 152, 255], WHITE = [255, 244, 228], RED = [255, 92, 110];
+  const cam = { x: 0, y: 0, z: 1, d: 0 }, F = 640, LEN = 2300, pt = { x: 0, y: 0 }, foc = { x: 0, y: 0 }, txt = { x: 0, y: 0, s: 1, on: 0 };
+  let W = 1, H = 1, D = 1, M = 1, live = false, slow = 1, gain = 1, dive = 0, shells = [], popped = false, cracked = false, dust = false, tF = 0, tD = 0, tC = 0, pw = 2.3, d0 = 0, roll = 0, finR = null, lastT = -1, now = 0, clk = 0, lite = false, slowN = 0, sweeps = [];
+  const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+  function sprite(c) { const key = c[0] + ',' + c[1] + ',' + c[2]; let g = spr.get(key); if (g) return g; g = document.createElement('canvas'); g.width = g.height = 64;
+    const x = g.getContext('2d'), q = x.createRadialGradient(32, 32, 0, 32, 32, 32), k = 'rgba(' + key + ',';
+    q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.15, k + '.85)'); q.addColorStop(0.42, k + '.24)'); q.addColorStop(1, k + '0)'); x.fillStyle = q; x.fillRect(0, 0, 64, 64); spr.set(key, g); return g; }
+  function soft(c) { const key = 's' + c[0] + ',' + c[1] + ',' + c[2]; let g = spr.get(key); if (g) return g; g = document.createElement('canvas'); g.width = g.height = 128;   // a light with a long soft fall-off, not a ball
+    const x = g.getContext('2d'), q = x.createRadialGradient(64, 64, 0, 64, 64, 64), k = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',';
+    q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.06, k + '.9)'); q.addColorStop(0.16, k + '.5)'); q.addColorStop(0.34, k + '.2)'); q.addColorStop(0.62, k + '.06)'); q.addColorStop(1, k + '0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); spr.set(key, g); return g; }
+  function layout() { txt.s = Math.min(0.58 * W, 0.29 * H / TXT.h, 400); txt.x = W * 0.5; txt.y = H * 0.47; foc.x = txt.x + TXT.zero[0] * txt.s; foc.y = txt.y + TXT.zero[1] * txt.s; pt.x = W / 2; pt.y = H / 2; }
+  function resize() { W = VW; H = VH; M = Math.min(W, H); D = lite ? 1 : Math.min(2, devicePixelRatio || 1); cv.width = Math.round(W * D); cv.height = Math.round(H * D); if (!live) layout(); }
+  function add(ox, oy, vx, vy, vz, life, c, size, o) { if (P.length > (o && o.must ? 6000 : o && o.glow === 0 ? 1150 : 2100)) return;   // embers give way first, ordinary stars next; the letters, the tunnel and its rings always get their place
+    const p = { ox, oy, x: 0, y: 0, z: 0, vx, vy, vz, age: 0, life, c, size, drag: 2.2, grav: 55, tw: 0, em: 0, ea: 0, hot: 0.2, lx: NaN, ly: 0, glow: 1, mode: 0, rt: 0, ph: rnd(6.28) }; if (o) Object.assign(p, o); P.push(p); }
+  function ball(n, f) { for (let i = 0; i < n; i++) { const u = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - u * u), a = i * 2.39996 + rnd(0.5); f(Math.cos(a) * r, u, Math.sin(a) * r, i); } }
+  function burst(sh) {
+    if (sh.type === 'text') return write(sh);
+    const x = sh.x * W, y = sh.y * H, rad = sh.size * M * 0.38, c = sh.c, n0 = Math.round(118 * Math.min(1.3, 0.5 + sh.size * 0.55)), deep = sh.z0 || sh.rt ? { z: (sh.z0 || 0) / 0.9, rt: sh.rt ? 1 : 0 } : null, mk = o => deep ? Object.assign({}, deep, o) : o;
+    if (sh.type === 'gate') G.push({ x, y, z: sh.z0, r: rad * 1.5, c, age: 0, dur: 0.5, a: 0.3 }); else G.push({ x, y, z: sh.z0 || 0, r: rad * 1.9, c, age: 0, dur: 0.6, a: 0.4 }, { x, y, z: sh.z0 || 0, r: rad * 0.6, c: WHITE, age: 0, dur: 0.2, a: 0.95 });
+    const shell = (n, r0, col, o) => { o = mk(o); ball(n, (dx, dy, dz) => { const k = (o && o.drag) || 2.2, v = r0 * k * rnd(0.88, 1.05); add(x, y, dx * v, dy * v, dz * v, rnd(1.15, 1.6) * ((o && o.lk) || 1), col, rnd(1.5, 2.3), o); }); };
+    const ring = (n, r0, col, tilt, turn, o) => { o = mk(Object.assign({ drag: 2.3, grav: 34 }, o)); for (let i = 0; i < n; i++) { const a = (i + (o.must ? rnd(-0.3, 0.3) : 0)) / n * 6.2832, k = 2.3, v = r0 * k * (o.must ? rnd(0.94, 1.06) : 1), X = Math.cos(a), Y = Math.sin(a) * Math.cos(tilt), Z = Math.sin(a) * Math.sin(tilt);
+      add(x, y, (X * Math.cos(turn) - Y * Math.sin(turn)) * v, (X * Math.sin(turn) + Y * Math.cos(turn)) * v, Z * v, rnd(1.3, 1.6), col, o.must ? rnd(1.5, 2.6) : 2, o); } };
+    if (sh.type === 'peony') shell(n0, rad, c);
+    else if (sh.type === 'double') { shell(n0, rad, c); shell(Math.round(n0 * 0.5), rad * 0.5, sh.c2 || WHITE); }
+    else if (sh.type === 'chrys') { shell(n0, rad, c, { drag: 1.8, lk: 1.15, em: 16, grav: 66 }); shell(26, rad * 0.3, WHITE); }
+    else if (sh.type === 'willow') shell(Math.round(n0 * 0.95), rad * 0.95, c, { drag: 1.2, lk: 1.7, em: 22, grav: 125, hot: 0.1 });
+    else if (sh.type === 'glitter') shell(Math.round(n0 * 0.85), rad * 0.9, c, { drag: 2.7, tw: 1, lk: 1.1 });
+    else if (sh.type === 'ring') { ring(72, rad, c, rnd(0.5, 1.0), rnd(-0.6, 0.6)); shell(26, rad * 0.32, WHITE); }
+    else if (sh.type === 'gate') { ring(lite ? 56 : 84, rad, c, 0, 0, { must: 1, grav: 0, hot: 0.3 }); ring(lite ? 30 : 44, rad * 0.62, WHITE, 0, 0.04, { must: 1, grav: 0, tw: 0.8 }); }   // a ring facing the camera, in the tunnel: she flies through it
+    else if (sh.type === 'heart') { for (const [n, sc] of [[92, 1], [52, 0.6]]) for (let i = 0; i < n; i++) { const a = i / n * 6.2832, hx = 16 * Math.pow(Math.sin(a), 3) / 17, hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17 - 0.1, k = 2.5, v = rad * 0.82 * sc * k;
+      add(x, y, hx * v, hy * v, rnd(-12, 12), rnd(1.7, 2.0), sc === 1 ? c : WHITE, sc === 1 ? 2.2 : 1.6, { drag: k, grav: 20, hot: 0.14 }); } }
+  }
+  function write(sh) {   // the last shell: its stars fly out, turn a little, and settle as "20 ans"; a shell of sparks opens behind them
+    const x = txt.x, y = txt.y, s = txt.s, pts = TXT.pts, n = pts.length; txt.on = 1;
+    for (let i = 0; i < n; i++) { const q = pts[i], l = q[2], white = (i * 7) % 10 < 3;
+      add(x, y, 0, 0, 0, 99, white ? WHITE : l ? ROSE : GOLD, l ? rnd(1.5, 2.0) : rnd(1.8, 2.5), { must: 1, mode: 1, tx: q[0] * s, ty: q[1] * s, tz: rnd(-7, 7), t0: sh.t1 + rnd(0, 0.07), dur: rnd(0.42, 0.64), tw: i % 4 ? 0.12 : 0.5, hot: 0, ea: rnd(1) }); }
+    ball(lite ? 70 : 130, (dx, dy, dz, i) => { const k = 2.0, v = s * 0.95 * k * rnd(0.85, 1.05); add(x, y, dx * v, dy * v, -Math.abs(dz) * v - 30, rnd(0.8, 1.25), i % 3 ? GOLD : WHITE, rnd(1.3, 2), { drag: k, grav: 46, tw: i % 2 ? 0 : 0.6 }); });
+    G.push({ x, y, z: 0, r: s * 1.7, c: GOLD, age: 0, dur: 0.75, a: 0.5 }, { x, y, z: 0, r: s * 0.55, c: WHITE, age: 0, dur: 0.22, a: 1 });
+  }
+  function crackle() {   // the camera crosses the zero: the letters let go, drift apart and fall slowly, one star in four bursts into glitter
+    cracked = true; txt.on = 0; const cols = [WHITE, GOLD, WHITE, ROSE], zx = TXT.zero[0] * txt.s, zy = TXT.zero[1] * txt.s; let n = 0;
+    for (const p of P.slice()) { if (p.mode !== 1) continue; const dx = p.x - zx, dy = p.y - zy, r = Math.hypot(dx, dy) || 1, v = rnd(14, 60);
+      p.mode = 0; p.age = 0; p.life = rnd(0.9, 1.5); p.drag = 1.3; p.grav = 22; p.tw = 0.6; p.hot = 0.25; p.vx = dx / r * v + rnd(-14, 14); p.vy = dy / r * v + rnd(-14, 14); p.vz = rnd(-40, 40);
+      if (!(n++ & 3)) for (let j = 0; j < (lite ? 2 : 3); j++) { const a = rnd(6.2832), u = rnd(-1, 1), q = Math.sqrt(1 - u * u), w = rnd(50, 150);
+        add(p.ox, p.oy, Math.cos(a) * q * w, Math.sin(a) * q * w, u * w, rnd(0.45, 0.75), cols[(n + j) & 3], rnd(1.1, 1.6), { x: p.x, y: p.y, z: p.z, drag: 2.6, grav: 8, tw: 1, hot: 0.05 }); } }
+    G.push({ x: foc.x, y: foc.y, z: 0, r: txt.s * 1.1, c: WHITE, age: 0, dur: 0.3, a: 0.4 });
+  }
+  function seedDust() {   // the tunnel behind the zero: sparks hanging in the dark all the way to the light
+    dust = true; const n = lite ? 220 : 460, cols = [GOLD, WHITE, GOLD, ROSE, WHITE, TEAL];
+    for (let i = 0; i < n; i++) { const a = rnd(6.2832), r = 60 + 520 * Math.pow(rnd(), 0.8), Z = -(110 + (LEN + 500) * (i + rnd()) / n);
+      add(foc.x, foc.y, 0, 0, 0, 99, cols[i % 6], rnd(1.3, 2.6), { must: 1, mode: 2, x: Math.cos(a) * r, y: Math.sin(a) * r, z: Z / 0.9, tw: i % 3 ? 0 : 0.8, hot: 0, glow: i & 1 }); }
+  }
+  function pop() {   // the first kick of Lonely: the light lets go of everything
+    P.length = 0; R.length = 0; G.length = 0; const big = Math.hypot(W, H);
+    for (let i = 0; i < (lite ? 110 : 160); i++) { const a = rnd(6.2832), v = big * rnd(0.5, 1.8); add(pt.x, pt.y, Math.cos(a) * v, Math.sin(a) * v, rnd(-220, 260), rnd(0.8, 1.45), [GOLD, WHITE, ROSE, GOLD][i & 3], rnd(1.6, 2.9), { drag: 3.1, grav: 95, tw: i % 3 ? 0 : 0.9, hot: 0.22, em: i % 5 ? 0 : 26 }); }
+    RG.push({ x: pt.x, y: pt.y, age: 0, dur: 0.7, r: big * 0.95, c: WHITE }, { x: pt.x, y: pt.y, age: -0.07, dur: 0.95, r: big * 0.9, c: ROSE });   // two shock waves that leave the screen G.push({ x: pt.x, y: pt.y, z: 0, r: M * 1.15, c: GOLD, age: 0, dur: 0.95, a: 0.8 });
+  }
+  function wipe() { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); }
+  function stop() { live = false; P.length = R.length = G.length = RG.length = 0; gain = 1; dive = 0; roll = 0; cam.z = 1; cam.d = 0; txt.on = 0; wipe(); cv.style.display = 'none'; }
+  function start() {
+    stop(); finR = null; lastT = -1; resize(); layout(); live = true; cv.style.display = 'block'; for (const id of ['flash', 'rays', 'fling']) $(id).style.display = 'block'; popped = cracked = dust = false; const b = S.b, T0 = T[0], bt = i => { const k = Math.min(b.length - 2, Math.floor(i)); return b[k] + (i - k) * (b[k + 1] - b[k]); };
+    root.style.setProperty('--fx', '50%'); root.style.setProperty('--fy', '50%'); $('sky').style.transformOrigin = '50% 50%';
+    const L = (i, x, y, type, c, size, o) => Object.assign({ t1: bt(i), x, y, type, c, size, fly: 0.9 + 0.22 * size }, o);
+    tF = bt(8); tD = bt(10) + 0.1; tC = bt(11) + 0.04; d0 = 0.1 * F;
+    pw = Math.log((F - d0) / (F + LEN - d0)) / Math.log((tC - tD) / (T0 - tD));   // the camera's path is one curve: it starts gently, crosses the plane of the letters at tC, and is LEN further when the kick comes
+    const cross = d => tD + (T0 - tD) * Math.pow((d - d0) / (F + LEN - d0), 1 / pw);   // when the camera is d along
+    shells = [L(1, .27, .31, 'peony', GOLD, .8), L(2, .74, .25, 'peony', ROSE, .86), L(3, .38, .42, 'ring', TEAL, .84), L(3.5, .7, .45, 'glitter', WHITE, .55),
+      L(4, .5, .31, 'heart', RED, 1.05), L(5, .5, .2, 'willow', GOLD, 1.25), L(5.5, .8, .4, 'peony', TEAL, .8), L(6, .22, .4, 'double', VIOL, .92, { c2: GOLD }),
+      L(6.5, .78, .24, 'chrys', ROSE, .85), L(7, .2, .2, 'chrys', VIOL, .85), L(7.5, .17, .5, 'glitter', WHITE, .55), L(7.5, .84, .52, 'glitter', WHITE, .55),
+      L(8, txt.x / W, txt.y / H, 'text', GOLD, 1.7, { fly: 1.42, fin: 1 }),
+      L(9, .13, .17, 'peony', ROSE, .8, { z0: -260 }), L(9, .9, .2, 'peony', TEAL, .8, { z0: -260 })];
+    for (const [Z, c] of [[-700, TEAL], [-1450, VIOL], [-2150, GOLD]]) shells.push({ t1: cross(F - Z) - 0.36, x: foc.x / W, y: foc.y / H, type: 'gate', c, size: 240 / (M * 0.38), z0: Z, rt: 1, none: 1 });   // each ring bursts 0.36 s before the camera reaches it
+    sweeps = [[tF + 0.55, 0.55], [bt(9) - 0.04, 0.5], [bt(10) - 0.16, 0.42]];   // light runs through the letters: once to light them up, then on the next two beats
+  }
+  function step(t, dtReal) {
+    if (!live) return; const T0 = T[0];
+    if (popped ? t > T0 + 3 || t < T0 - 0.3 : t > T0 + 0.6) { stop(); return; }   // she jumped elsewhere, or the last sparks have had their time: the show is over
+    const dt = lastT < 0 ? 0 : Math.max(0, Math.min(0.5, t - lastT)); if (t > lastT || lastT < 0) lastT = t; clk += dt; now = t;   // the sparks live on the track's time: a slow phone shows fewer pictures of the same show, and a pause freezes it
+    if (dtReal > 0.045) { if (++slowN > 25 && !lite) { lite = true; resize(); } } else if (slowN > 0) slowN -= 0.25;   // a phone that cannot keep up gets a lighter drawing
+    for (const sh of shells) { if (sh.up) continue;
+      if (sh.none) { if (t >= sh.t1) { sh.up = 1; if (t < sh.t1 + 0.3) burst(sh); } }
+      else if (t >= sh.t1 - sh.fly) { sh.up = 1; if (t < sh.t1 + 0.3) { const r = { t0: sh.t1 - sh.fly, t1: sh.t1, x0: sh.x * W + (sh.fin ? 0.05 : rnd(-0.12, 0.12)) * W, y0: H + 18, x1: sh.x * W, y1: sh.y * H, z: sh.z0 || 0, sh, wob: rnd(6.28), lx: NaN, ly: 0, x: 0, y: H + 18, ea: 0 }; if (sh.fin) finR = r; R.push(r); } } }
+    // rockets: decelerating climb, a slight weave, a shower of embers
+    for (let i = R.length - 1; i >= 0; i--) { const r = R[i], u = clamp((t - r.t0) / (r.t1 - r.t0)), e = 1 - Math.pow(1 - u, 2.1), fin = r.sh.fin;
+      r.x = r.x0 + (r.x1 - r.x0) * e + Math.sin(u * 9 + r.wob) * 5 * (1 - u); r.y = r.y0 + (r.y1 - r.y0) * e; r.ea += dt * (fin ? 150 : 75);
+      while (r.ea >= 1) { r.ea--; add(r.x, r.y, rnd(-16, 16), rnd(25, 85), 0, rnd(0.3, fin ? 0.95 : 0.6), fin ? (Math.random() < 0.5 ? GOLD : WHITE) : GOLD, rnd(0.9, fin ? 1.9 : 1.4), { z: r.z / 0.9, drag: 2.6, grav: 70, glow: fin ? 1 : 0, hot: 0.05, tw: 0.5 }); }
+      if (t >= r.t1) { R.splice(i, 1); burst(r.sh); } }
+    // the camera: follows the last rocket up; stays on "20 ans", coming slowly closer; then dives through the zero and down the tunnel; it is back in place behind the flash of the kick
+    const cy0 = H / 2 + (txt.y - H / 2) * 0.5, x1 = W / 2 + (foc.x - W / 2) * 0.15, y1 = cy0 + (foc.y - cy0) * 0.15;
+    if (t < tF) { const q = ease(clamp((t - (tF - 1.25)) / 1.25)); cam.z = 1 + 0.1 * q; cam.x = W / 2; cam.y = H / 2 + ((finR ? Math.min(finR.y, H) : H) - H / 2) * 0.5 * q; cam.d = 0; gain = 1; slow = 1; dive = 0; roll = 0; }
+    else if (t < tD) { const a = ease(clamp((t - tF) / (tD - tF))); cam.z = 1.1 + 0.04 * a; cam.x = W / 2 + (x1 - W / 2) * a; cam.y = cy0 + (y1 - cy0) * a; cam.d = d0 * a; gain = F / (F - cam.d); slow = 1; dive = 0; roll = 0; }
+    else if (t < T0) { const u = clamp((t - tD) / (T0 - tD)), e = easeOut(clamp(u / 0.42));
+      cam.d = d0 + (F + LEN - d0) * Math.pow(u, pw); cam.z = 1.14 + 0.1 * u; cam.x = x1 + (foc.x - x1) * e; cam.y = y1 + (foc.y - y1) * e; roll = 0.32 * Math.pow(u, 2.2); slow = 1 - 0.65 * ease(clamp(u * 3)); dive = u;
+      gain = cam.d < 0.9 * F ? F / (F - cam.d) : 10 + (cam.d - 0.9 * F) / 160;
+      if (!dust) seedDust(); if (!cracked && cam.d > 0.56 * F) crackle(); }
+    else { cam.z = 1; cam.x = W / 2; cam.y = H / 2; cam.d = 0; gain = 1; slow = 1; dive = 0; roll = 0; if (!popped) { popped = true; pop(); } }
+    // sparks
+    const sdt = dt * slow, drip = dt * (lite ? 0.2 : 0.42);
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i];
+      if (p.mode === 2) continue;   // tunnel dust does not move: the camera does
+      if (p.mode === 1) { const u = (t - p.t0) / p.dur;   // a star of the letters: from the burst to its place, with a turn and a slight overshoot; then it holds, and sheds a spark now and then
+        if (u < 1) { const v = Math.max(0, u), e = 1 + 2.2 * Math.pow(v - 1, 3) + 1.2 * Math.pow(v - 1, 2), sw = Math.sin(Math.PI * v) * 0.16; p.x = p.tx * e - p.ty * sw; p.y = p.ty * e + p.tx * sw; p.z = p.tz * e; }
+        else { p.x = p.tx; p.y = p.ty; p.z = p.tz; p.ea += drip; if (p.ea >= 1) { p.ea = 0; if (P.length < 1900) add(p.ox + p.x, p.oy + p.y, rnd(-7, 7), rnd(6, 26), 0, rnd(0.5, 0.95), p.c, rnd(0.8, 1.15), { must: 1, drag: 1.1, grav: 70, glow: 0, hot: 0, tw: 0.6 }); } }
+        continue; }
+      const h = p.rt ? dt : sdt; p.age += h; if (p.age >= p.life) { P[i] = P[P.length - 1]; P.pop(); continue; }
+      const e = Math.exp(-p.drag * h); p.vx *= e; p.vy *= e; p.vz *= e; p.vy += p.grav * h; p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
+      if (p.em && p.age < p.life * 0.72) { p.ea += p.em * h; while (p.ea >= 1) { p.ea--; add(p.ox + p.x, p.oy + p.y, rnd(-9, 9), rnd(-4, 16), 0, rnd(0.3, 0.7), p.c, rnd(0.8, 1.2), { z: p.z, drag: 3, grav: 50, glow: 0, hot: 0, tw: 0.6 }); } } }
+    for (let i = G.length - 1; i >= 0; i--) { G[i].age += dt; if (G[i].age >= G[i].dur) G.splice(i, 1); }
+    for (let i = RG.length - 1; i >= 0; i--) { RG[i].age += dt; if (RG[i].age >= RG[i].dur) RG.splice(i, 1); }
+    draw(dt);
+    if (popped && !P.length && !G.length && !RG.length) stop();
+  }
+  function draw(dt) {
+    wipe(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    const z = cam.z, d = cam.d, fx = foc.x, fy = foc.y, hx = W / 2, hy = H / 2, lag = 1 - Math.exp(-dt / 0.055), zs = 0.78 + 0.3 * Math.sqrt(z), maxS = Math.max(W, H) * 0.42, off = roll ? 60 + 0.3 * H : 60, T0 = T[0];
+    const glow = (c, x, y, r, a) => { if (a <= 0.01 || r < 0.5) return; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(sprite(c), (x - r) * D, (y - r) * D, 2 * r * D, 2 * r * D); };
+    const lx = (fx - cam.x) * z + hx, ly = (fy - cam.y) * z + hy;   // where the axis of the camera's dive meets the screen: the hole of the zero, then the light
+    if (roll) { ctx.translate(lx * D, ly * D); ctx.rotate(roll); ctx.translate(-lx * D, -ly * D); }   // the camera rolls a little as it dives
+    for (const g of G) { const depth = F - (g.z || 0) - d; if (depth < 30) continue; const f = F / depth, u = g.age / g.dur; glow(g.c, (fx + (g.x - fx) * f - cam.x) * z + hx, (fy + (g.y - fy) * f - cam.y) * z + hy, Math.min(g.r * z * f, 2.2 * H) * (0.7 + 0.5 * u), g.a * (1 - u) * (1 - u)); }
+    if (txt.on && F - d > 60) { const f = F / (F - d); glow(GOLD, (fx + (txt.x - fx) * f - cam.x) * z + hx, (fy + (txt.y - fy) * f - cam.y) * z + hy, txt.s * 1.05 * f * z, 0.13 * clamp((now - tF) / 0.5)); }   // the letters' own glow on the night
+    if (!popped && now > tF + 0.8) {   // the light: first a star inside the zero, then what the camera flies towards
+      const k = clamp((now - (tF + 0.8)) / 0.6), u = dive, rc = (6.5 + 1.5 * Math.sin(clk * 7) + 11 * u + 640 * Math.pow(u, 5)) * z, im = sprite(WHITE), al = k * (0.6 + 0.4 * u);
+      ctx.globalAlpha = Math.min(1, al * 0.9); ctx.drawImage(soft(GOLD), (lx - rc * 3.4) * D, (ly - rc * 3.4) * D, 6.8 * rc * D, 6.8 * rc * D); ctx.globalAlpha = Math.min(1, al); ctx.drawImage(soft(WHITE), (lx - rc * 2.1) * D, (ly - rc * 2.1) * D, 4.2 * rc * D, 4.2 * rc * D);
+      const rx = Math.min(rc * 4.2, W * 1.6), ry = Math.max(1.2, rc * 0.07);
+      ctx.globalAlpha = 0.8 * al; ctx.drawImage(im, (lx - rx) * D, (ly - ry) * D, 2 * rx * D, 2 * ry * D); ctx.globalAlpha = 0.45 * al; ctx.drawImage(im, (lx - ry * 0.8) * D, (ly - rx * 0.45) * D, 1.6 * ry * D, 0.9 * rx * D);
+      if (u > 0) { ctx.save(); ctx.translate(lx * D, ly * D); ctx.rotate(0.785 + clk * 0.5); ctx.globalAlpha = 0.3 * al * u; const r2 = rx * 0.6; ctx.drawImage(im, -r2 * D, -ry * 0.7 * D, 2 * r2 * D, 1.4 * ry * D); ctx.drawImage(im, -ry * 0.7 * D, -r2 * D, 1.4 * ry * D, 2 * r2 * D); ctx.restore(); } }
+    // light running through the letters
+    SW.length = 0; let s0 = -1e9; const sw = 0.075 * txt.s; for (let j = 0; j < sweeps.length; j++) { const q = (now - sweeps[j][0]) / sweeps[j][1]; if (q > -0.1 && (q < 1.1 || j === 0)) { const xs = (-0.62 + 1.24 * q) * txt.s; if (j === 0) s0 = xs; if (q < 1.1) SW.push(xs); } }
+    const fadeIn = clamp((now - tD) / 0.4); ctx.globalAlpha = 1; let n = 0;
+    for (const p of P) { const depth = F - p.z * 0.9 - d; if (depth < 16) { p.lx = NaN; continue; }   // it has passed behind the camera
+      const f = F / depth, sx = (fx + (p.ox + p.x - fx) * f - cam.x) * z + hx, sy = (fy + (p.oy + p.y - fy) * f - cam.y) * z + hy;
+      if (p.lx !== p.lx) { p.lx = sx; p.ly = sy; } else { p.lx += (sx - p.lx) * lag; p.ly += (sy - p.ly) * lag; const dx = sx - p.lx, dy = sy - p.ly, dl = Math.hypot(dx, dy); if (dl > maxS) { p.lx = sx - dx / dl * maxS; p.ly = sy - dy / dl * maxS; } }
+      if ((sx < -off && p.lx < -off) || (sx > W + off && p.lx > W + off) || (sy < -off && p.ly < -off) || (sy > H + off && p.ly > H + off)) continue;
+      let a, m = 0, lw = p.size * Math.min(f, 5) * zs;
+      if (p.mode === 1) { const q = (now - p.t0) / p.dur; let b = 0; for (let j = 0; j < SW.length; j++) { const e = (p.tx - SW[j]) / sw; b += Math.exp(-e * e); } if (b > 1) b = 1;
+        a = Math.max(0.5 + 0.5 * clamp((s0 - p.tx) / sw * 0.5 + 0.5), 1 - 0.5 * clamp(q)); m = Math.min(1, Math.max(0, 1 - q) + b * 0.9); lw *= 1 + 0.7 * b; }
+      else if (p.mode === 2) { a = clamp((2100 - depth) / 800) * fadeIn; if (a <= 0.01) continue; }
+      else { const u = p.age / p.life; a = 1 - u * u * u; m = p.hot ? clamp(1 - p.age / p.hot) : 0; }
+      if (depth < 110) a *= (depth - 16) / 94; if (p.tw) a *= 1 - p.tw + p.tw * (Math.sin(clk * 38 + p.ph) > 0.1 ? 1 : 0.12);
+      const c = p.c, cr = Math.round(c[0] + (255 - c[0]) * m), cg = Math.round(c[1] + (255 - c[1]) * m), cb = Math.round(c[2] + (255 - c[2]) * m);
+      ctx.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + a.toFixed(2) + ')'; ctx.lineWidth = lw * D; ctx.beginPath(); ctx.moveTo(p.lx * D, p.ly * D); ctx.lineTo(sx * D, sy * D); ctx.stroke();
+      if (p.glow && a > 0.18 && (!lite || !(n++ % 3))) { glow(m > 0.6 ? WHITE : c, sx, sy, lw * 3.3, a * 0.5); ctx.globalAlpha = 1; } }
+    for (const r of R) { const depth = F - r.z - d; if (depth < 30) continue; const f = F / depth, sx = (fx + (r.x - fx) * f - cam.x) * z + hx, sy = (fy + (r.y - fy) * f - cam.y) * z + hy, fin = r.sh.fin; if (r.lx !== r.lx) { r.lx = sx; r.ly = sy; } else { r.lx += (sx - r.lx) * lag * 0.6; r.ly += (sy - r.ly) * lag * 0.6; }
+      ctx.strokeStyle = 'rgba(255,236,196,.95)'; ctx.lineWidth = (fin ? 3.4 : 2.3) * zs * f * D; ctx.beginPath(); ctx.moveTo(r.lx * D, r.ly * D); ctx.lineTo(sx * D, sy * D); ctx.stroke(); glow(GOLD, sx, sy, (fin ? 20 : 10) * zs * f, 0.95); ctx.globalAlpha = 1; }
+    for (const g of RG) { if (g.age < 0) continue; const u = g.age / g.dur, c = g.c; ctx.strokeStyle = 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + (0.85 * Math.pow(1 - u, 1.6)).toFixed(2) + ')'; ctx.lineWidth = (1 - u) * 12 * D + 1;
+      ctx.beginPath(); ctx.arc(g.x * D, g.y * D, g.r * easeOut(u) * D, 0, 6.2832); ctx.stroke(); }
+  }
+  return { start, stop, step, resize, pt, get live() { return live; }, get gain() { return gain; }, get zoom() { return cam.z; }, get roll() { return roll; }, get n() { return P.length; }, get tD() { return tD; }, get tF() { return tF; } };
+})();
+// what goes with the burst outside the canvas: the flash of the kick and its turning rays, the prints it throws out, the sky rushing by during the dive
+const FLING = ['f02b', 'f08', 'f05', 'f18', 'f22', 'f35', 'f41', 'f11', 'f09', 'f14', 'f19', 'f25', 'f33', 'f36'].map((id, i) => { const d = document.createElement('div'); d.className = 'fp'; const im = new Image(); im.alt = ''; im.src = 't/' + id + '.jpg'; d.appendChild(im); $('fling').appendChild(d);
+  const w2 = i >= 8, j = w2 ? i - 8 : i, n = w2 ? 6 : 8;   // two waves: eight on the kick, six right behind
+  return { el: d, a: ((j + (w2 ? 0.5 : 0)) / n + 0.06 + (j % 2) * 0.03) * 6.2832, reach: 0.9 + (i * 37 % 10) / 26, r0: (i * 53 % 40) - 20, spin: ((i * 29 % 9) - 4) * 18, tum: ((i * 17 % 7) - 3) * 24, near: i % 5 === 2, at: w2 ? 0.17 + j * 0.04 : j * 0.028 }; });
+const BGW = document.querySelector('.bgwrap');
+let fxOn = false, arrival = false;   // arrival: the fireworks are playing (or about to), so the kick gets its flash, its rays and its thrown prints
+function fxStep(t) {
+  const T0 = T[0], sky = $('sky'), fl = !arrival ? 0 : t < T0 ? Math.pow(clamp((t - (T0 - 0.16)) / 0.16), 2) : Math.exp(-(t - T0) / 0.21); $('flash').style.opacity = fl < 0.004 ? '0' : fl.toFixed(3);
+  const ry = arrival && t >= T0 ? Math.exp(-(t - T0) / 0.75) : 0, rays = $('rays'); rays.style.opacity = ry < 0.012 ? '0' : (0.92 * ry).toFixed(3); if (ry >= 0.012) rays.style.transform = 'rotate(' + (8 + 52 * (1 - ry)).toFixed(2) + 'deg) scale(' + (0.5 + 0.7 * (1 - ry)).toFixed(3) + ')';
+  BGW.style.transform = arrival && t >= T0 && t < T0 + 1.6 ? 'scale(' + (1 + 0.16 * Math.exp(-(t - T0) / 0.3)).toFixed(4) + ')' : '';   // the background takes the blow too
+  const sc = (1 + 0.1 * (FW.zoom - 1)) * (1 + 0.22 * Math.pow(Math.max(0, FW.gain - 1), 0.62)); sky.style.transform = FW.live && sc > 1.002 ? 'scale(' + sc.toFixed(3) + ') rotate(' + FW.roll.toFixed(4) + 'rad)' : '';
+  const big = Math.hypot(VW, VH) * 0.62; let any = arrival && t < T0 + 0.1;
+  for (const f of FLING) { const u = arrival ? (t - T0 - f.at) / 1.15 : 2; if (u <= 0 || u >= 1) { f.el.style.opacity = '0'; continue; } any = true; const e = easeOut(u), w = f.el.offsetWidth, h = f.el.offsetHeight, d = e * big * f.reach;
+    f.el.style.opacity = (clamp(u * 9) * clamp((1 - u) * (f.near ? 1.7 : 3))).toFixed(3);
+    f.el.style.transform = 'translate3d(' + (FW.pt.x + Math.cos(f.a) * d - w / 2).toFixed(1) + 'px,' + (FW.pt.y + Math.sin(f.a) * d + 0.13 * VH * u * u - h / 2).toFixed(1) + 'px,0) rotate(' + (f.r0 + f.spin * e).toFixed(1) + 'deg) rotateY(' + (f.tum * e).toFixed(1) + 'deg) scale(' + (0.1 + (f.near ? 2.5 : 1.5) * e).toFixed(3) + ')'; }
+  fxOn = any || fl > 0.004 || ry >= 0.012 || FW.live; if (!fxOn) { arrival = false; for (const id of ['flash', 'rays', 'fling']) $(id).style.display = 'none'; sky.style.transform = ''; }
+}
+function replay() {   // "Revoir depuis le début": the whole arrival again, fireworks included
+  userPause = false; if (finOn) stopFin(); clearTrip(); tripOn = false; burstIn = false; root.classList.add('snap'); root.classList.remove('trip'); setTimeout(() => root.classList.remove('snap'), 400);
+  $('hero').style.opacity = ''; $('hero').style.pointerEvents = ''; $('title').style.opacity = '1'; $('title').style.transform = ''; introOn = true; arrival = true; FW.start();
+  tau = S.load + 0.05; lastSong = -1; musicSeek(); syncPause();
 }
 
 /* ---------- the password ---------- */
@@ -469,7 +709,7 @@ $('aramBtn').addEventListener('click', () => { aramOpen = true; song.pause(); $(
   if (ARAM_SRC) { if (!v.src) v.src = ARAM_SRC; v.hidden = false; $('aramWait').hidden = true; try { v.currentTime = 0; } catch (e) {} v.play().catch(() => {}); } else { v.hidden = true; $('aramWait').hidden = false; } });
 function aramClose() { aramOpen = false; $('aramVid').pause(); $('aramBox').classList.remove('open'); syncPause(); }
 $('aramClose').addEventListener('click', aramClose); $('aramVid').addEventListener('ended', () => setTimeout(aramClose, 900));
-$('again').addEventListener('click', () => { userPause = false; syncPause(); seek(0); });
+$('again').addEventListener('click', replay);
 // optional: she can still go faster or back with a swipe, the wheel or the arrow keys
 let ty0 = null, tx0 = 0, wheelT = 0;
 $('stage').addEventListener('touchstart', e => { ty0 = e.touches[0].clientY; tx0 = e.touches[0].clientX; }, { passive: true });
@@ -539,13 +779,16 @@ function clock(now, dt) {
 }
 document.addEventListener('visibilitychange', syncPause);   // she leaves the page: the sound stops with the pictures, and comes back with them
 
+$('app').addEventListener('scroll', e => { const a = e.currentTarget; if (!root.classList.contains('gate') && (a.scrollTop || a.scrollLeft)) a.scrollTop = a.scrollLeft = 0; });   // belt and braces for browsers without overflow:clip
+
 /* ---------- clock ---------- */
 let lastNow = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(0.06, (now - lastNow) / 1000 || 0); lastNow = now; if (document.hidden) return;
+  requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.06, (now - lastNow) / 1000 || 0)); lastNow = now; if (document.hidden) return;
   if (loadOn || introOn || tripOn || finOn) clock(now, dt);
   if (loadOn) loadStep();
   if (introOn) introStep();
+  if (FW.live || fxOn || introOn) { FW.step(tau, dt); fxStep(tau); }
   if (tripOn) { if (tau >= tripEnd) startFin(); else renderTrip(); }
   if (finOn) { finT = Math.max(0, tau - tripEnd); renderFin(); }   // the ending is on the track's clock as well: the heart forms with the song, whatever the phone's speed
   drawSky(now);
